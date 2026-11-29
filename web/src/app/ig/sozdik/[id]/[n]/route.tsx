@@ -11,6 +11,7 @@ const H = 1350
 const PAD = 84
 
 type Sozdik = { slides?: { title: string; text: string }[] }
+type GlossaryDoc = { term: string; kk?: string | null; sozdik?: Sozdik | null }
 
 function textSize(n: number) {
   return n <= 90 ? 50 : n <= 140 ? 45 : n <= 190 ? 41 : 37
@@ -24,9 +25,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const { id, n } = await params
   const idx = Number(n)
   const payload = await getCMS()
-  let doc: { term: string; kk?: string | null; sozdik?: Sozdik | null } | null = null
+  let doc: GlossaryDoc | null = null
   try {
-    doc = (await payload.findByID({ collection: 'glossary', id, depth: 0 })) as unknown as typeof doc
+    doc = (await payload.findByID({ collection: 'glossary', id, depth: 0 })) as unknown as GlossaryDoc
   } catch {
     doc = null
   }
