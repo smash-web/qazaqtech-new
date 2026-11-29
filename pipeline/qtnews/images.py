@@ -230,6 +230,7 @@ def commons_originals(page_urls: list[str], user_agent: str, timeout: int = 25) 
             data = resp.json().get("query", {})
         except (requests.RequestException, ValueError) as exc:
             log.warning("Commons: imageinfo не получен: %s", exc)
+            out.setdefault("_errors", []).append(str(exc)[:200])  # type: ignore[arg-type]
             continue
         norm = {n["to"]: n["from"] for n in data.get("normalized", [])}
         for p in data.get("pages", []):

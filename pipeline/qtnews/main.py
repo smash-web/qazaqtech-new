@@ -170,6 +170,10 @@ def relink_media(cfg: Config, cms: CMSClient, limit: int = 120, deadline: float 
         if "commons.wikimedia.org" in credit:
             pages[m["id"]] = credit.rsplit(" — ", 1)[-1].strip()
     found = commons_originals(list(set(pages.values())), cfg.user_agent)
+    errors = found.pop("_errors", None)
+    stats.update(fetched=len(docs), pages=len(set(pages.values())), found=len(found))
+    if errors:
+        stats["errors"] = errors[:3]
     for m in docs:
         if _left(deadline) < 5:
             stats["stopped_by_time"] = True

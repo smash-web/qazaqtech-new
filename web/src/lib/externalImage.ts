@@ -13,7 +13,9 @@ export function sizedImage(url: string, want: number, origWidth?: number | null)
   const w = STEPS.find((s) => s >= want) ?? STEPS[STEPS.length - 1]
   if (origWidth && w >= origWidth) return url
   const [, base, dir, name] = m
-  return `${base}/thumb/${dir}/${name}/${w}px-${name}`
+  // Миниатюры SVG Commons отдаёт в PNG: …/Name.svg/1280px-Name.svg.png
+  const ext = /\.svg$/i.test(name) ? '.png' : ''
+  return `${base}/thumb/${dir}/${name}/${w}px-${name}${ext}`
 }
 
 type MediaLike = {
