@@ -73,7 +73,8 @@ export const Glossary: CollectionConfig = {
     hidden: hiddenUnless('developer', 'admin', 'editor'),
     description: 'Как ИИ должен переводить IT-термины. Соблюдается при написании и проверке статей.',
   },
-  access: { read: isStaff, create: isEditor, update: isEditor, delete: isEditor },
+  // бот конвейера тоже правит: пишет тексты «IT сөздік» и добавляет новые термины
+  access: { read: isStaff, create: isStaff, update: isStaff, delete: isEditor },
   fields: [
     { name: 'term', label: 'Термин (англ.)', type: 'text', required: true, unique: true },
     { name: 'kk', label: 'На казахском', type: 'text' },
