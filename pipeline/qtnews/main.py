@@ -153,6 +153,37 @@ def photo_chooser(llm: LLM | None, model: str, title: str, context: str):
     return choose
 
 
+# Фото статей — внешними ссылками на Wikimedia Commons, а не файлами в Vercel Blob.
+# Вернуть False, когда хранилище снова доступно (тариф Pro).
+EXTERNAL_MEDIA = True
+
+
+def relink_media(cfg: Config, cms: CMSClient, limit: int = 120, deadline: float | None = None) -> dict:
+    """Старые фото из Blob → ссылки на оригиналы Commons (по странице файла из подписи)."""
+    from .images import commons_originals
+
+    stats = {"checked": 0, "linked": 0, "no_source": 0}
+    docs = cms.media_without_external(limit=limit)
+    pages = {}
+    for m in docs:
+        credit = m.get("credit") or ""
+        if "commons.wikimedia.org" in credit:
+            pages[m["id"]] = credit.rsplit(" — ", 1)[-1].strip()
+    found = commons_originals(list(set(pages.values())), cfg.user_agent)
+    for m in docs:
+        if _left(deadline) < 5:
+            stats["stopped_by_time"] = True
+            break
+        stats["checked"] += 1
+        info = found.get(pages.get(m["id"], ""))
+        if not info:
+            stats["no_source"] += 1
+            continue
+        cms.set_media_external(m["id"], info["url"], info["width"], info["height"])
+        stats["linked"] += 1
+    return stats
+
+
 def find_cover(cms: CMSClient, images: ImageFinder, queries: list[str], alt: str, category: str | None,
                slug: str, used: set[str], choose=None, title_hint: str = "") -> int | None:
     """Ищет свободное фото на Commons и загружает его в медиатеку. Возвращает id медиа или None."""
@@ -160,10 +191,14 @@ def find_cover(cms: CMSClient, images: ImageFinder, queries: list[str], alt: str
     if cand is None:
         return None
     try:
-        content = images.download(cand)
         if cand.generic or not alt:
             alt = f"{title_hint} — иллюстрация" if title_hint else cand.label
-        media = cms.upload_media(content, filename_for(cand, slug), cand.mime, alt, cand.credit)
+        if EXTERNAL_MEDIA and cand.original_url:
+            # Временный режим (Vercel Blob приостановлен): фото по ссылке на Commons, без загрузки файла
+            media = cms.create_external_media(cand.original_url, cand.width, cand.height, cand.mime, alt, cand.credit)
+        else:
+            content = images.download(cand)
+            media = cms.upload_media(content, filename_for(cand, slug), cand.mime, alt, cand.credit)
     except Exception as exc:  # noqa: BLE001 — нет фото не должно ронять конвейер
         log.warning("Фото %s не загружено: %s", cand.page_url, exc)
         return None

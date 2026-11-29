@@ -20,7 +20,8 @@ async function photoDataUrl(src: string | null | undefined, H: number): Promise<
   if (!src) return null
   try {
     const url = src.startsWith('http') ? src : `${SITE.url}${src}`
-    const res = await fetch(url)
+    // Wikimedia требует осмысленный User-Agent для серверных запросов
+    const res = await fetch(url, { headers: { 'User-Agent': 'TechTalQ/1.0 (https://techtalq.kz; news covers)' } })
     if (!res.ok) return null
     const jpg = await sharp(Buffer.from(await res.arrayBuffer()))
       .resize(W, H, { fit: 'cover', position: 'attention' })

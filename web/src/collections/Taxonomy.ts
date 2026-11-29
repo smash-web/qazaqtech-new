@@ -2,6 +2,7 @@ import type { CollectionConfig } from 'payload'
 import { anyone, hiddenUnless, isAdmin, isDeveloper, isEditor, isStaff } from '../access'
 import { revalidate } from '../lib/revalidate'
 import { slugify } from '../lib/slugify'
+import { applyExternalUrl } from '../lib/externalImage'
 
 export const Categories: CollectionConfig = {
   slug: 'categories',
@@ -91,7 +92,10 @@ export const Media: CollectionConfig = {
   labels: { singular: 'Файл', plural: 'Медиа' },
   admin: { group: 'Контент', description: 'Фото для статей. Загрузите файл и коротко опишите, что на нём.' },
   access: { read: anyone, create: isStaff, update: isStaff, delete: isEditor },
+  // Временный режим: фото можно задать внешней ссылкой (Wikimedia) без загрузки файла в хранилище
+  hooks: { afterRead: [({ doc }) => applyExternalUrl(doc)] },
   upload: {
+    filesRequiredOnCreate: false,
     staticDir: 'media',
     mimeTypes: ['image/*'],
     imageSizes: [
@@ -104,5 +108,9 @@ export const Media: CollectionConfig = {
   fields: [
     { name: 'alt', label: 'Описание (alt)', type: 'text', required: true },
     { name: 'credit', label: 'Автор / лицензия', type: 'text', admin: { description: 'Обязательно для фото не нашей редакции' } },
+    {
+      name: 'externalUrl', label: 'Ссылка на фото', type: 'text',
+      admin: { description: 'Фото по ссылке вместо загруженного файла (например, upload.wikimedia.org/…). Если заполнено — показывается оно.' },
+    },
   ],
 }

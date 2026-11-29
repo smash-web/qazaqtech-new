@@ -131,6 +131,23 @@ class CMSClient:
         data = resp.json()
         return data.get("doc", data)
 
+    def create_external_media(self, url: str, width: int, height: int, mime: str, alt: str, credit: str) -> dict:
+        """Медиа без файла: фото показывается по внешней ссылке (временный режим без Vercel Blob)."""
+        data = self._req("POST", "/media", json={
+            "alt": alt[:200], "credit": credit[:500], "externalUrl": url,
+            "width": width or None, "height": height or None, "mimeType": mime or None,
+            "filename": url.rsplit("/", 1)[-1][:200]})
+        return data.get("doc", data)
+
+    def media_without_external(self, limit: int = 100) -> list[dict]:
+        data = self._req("GET", "/media", params={
+            "where[externalUrl][exists]": "false", "limit": limit, "depth": 0, "sort": "-createdAt"})
+        return data.get("docs", [])
+
+    def set_media_external(self, media_id: Any, url: str, width: int, height: int) -> None:
+        self._req("PATCH", f"/media/{media_id}", json={"externalUrl": url, "width": width or None,
+                                                         "height": height or None})
+
     # --- Instagram ----------------------------------------------------------------
     def instagram_settings(self) -> dict:
         return self._req("GET", "/globals/instagram-settings", params={"depth": 0})

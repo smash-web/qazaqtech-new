@@ -59,6 +59,7 @@ class ImageCandidate:
     license: str
     categories: str = ""
     description: str = ""
+    original_url: str = ""  # оригинал на upload.wikimedia.org — для показа по ссылке (без загрузки в хранилище)
     generic: bool = False  # нейтральная иллюстрация из запасного раунда (подпись от ИИ к ней не относится)
 
     @property
@@ -140,6 +141,7 @@ class ImageFinder:
                 width=int(info.get("width") or 0), height=int(info.get("height") or 0),
                 mime=info.get("mime", ""), author=author[:120], license=short or usage,
                 categories=_strip(val("Categories"))[:300], description=_strip(val("ImageDescription"))[:300],
+                original_url=info.get("url", ""),
             )
             if c.image_url and acceptable(c, _strip(val("Categories")), _strip(val("Restrictions"))):
                 out.append(c)
@@ -203,3 +205,38 @@ class ImageFinder:
 def filename_for(c: ImageCandidate, slug: str) -> str:
     ext = {"image/png": "png", "image/webp": "webp"}.get(c.mime, "jpg")
     return f"{slug[:60] or 'cover'}.{ext}"
+
+
+def commons_originals(page_urls: list[str], user_agent: str, timeout: int = 25) -> dict[str, dict]:
+    """Страницы файлов Commons → {page_url: {"url", "width", "height", "mime"}} (оригиналы, пачками по 50)."""
+    from urllib.parse import unquote
+
+    titles: dict[str, str] = {}
+    for pu in page_urls:
+        m = re.search(r"/wiki/(File:[^?#]+)", pu)
+        if m:
+            titles[unquote(m.group(1)).replace("_", " ")] = pu
+    out: dict[str, dict] = {}
+    session = requests.Session()
+    session.headers.update({"User-Agent": user_agent})
+    names = list(titles)
+    for i in range(0, len(names), 50):
+        chunk = names[i:i + 50]
+        try:
+            resp = session.post(COMMONS_API, timeout=timeout, data={
+                "action": "query", "format": "json", "formatversion": "2", "prop": "imageinfo",
+                "iiprop": "url|size|mime", "titles": "|".join(chunk)})
+            resp.raise_for_status()
+            data = resp.json().get("query", {})
+        except (requests.RequestException, ValueError) as exc:
+            log.warning("Commons: imageinfo не получен: %s", exc)
+            continue
+        norm = {n["to"]: n["from"] for n in data.get("normalized", [])}
+        for p in data.get("pages", []):
+            info = (p.get("imageinfo") or [{}])[0]
+            title = norm.get(p.get("title", ""), p.get("title", ""))
+            pu = titles.get(title) or titles.get(p.get("title", ""))
+            if pu and info.get("url"):
+                out[pu] = {"url": info["url"], "width": int(info.get("width") or 0),
+                           "height": int(info.get("height") or 0), "mime": info.get("mime", "")}
+    return out
