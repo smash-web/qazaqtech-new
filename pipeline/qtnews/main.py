@@ -24,6 +24,7 @@ from .config import Config, load
 from .db import Database
 from .feeds import Fetcher
 from .images import ImageFinder, filename_for
+from .learning import learned_guide
 from .lexical import markdown_to_lexical
 from .llm import AnthropicClient, DeadlineExceeded, GeminiClient, LLM, LLMError, complete_json
 from .scoring import score_stories
@@ -287,6 +288,9 @@ def process(cfg: Config, db: Database, cms: CMSClient, llm: LLM | None, fetcher:
         return {"disabled": True}
     since = _since(cfg.story_window_hours)
     categories = cms.categories()
+    # стилевой гайд редакции + правила, выведенные ИИ из правок редакторов («Обучение ИИ» в админке)
+    learned = learned_guide(cms) if llm is not None else ""
+    style_guide = "\n\n".join(x for x in (settings.style_guide, learned) if x)
     stats: dict = {}
     used_images: set[str] = set()
     if images is not None:
@@ -355,7 +359,7 @@ def process(cfg: Config, db: Database, cms: CMSClient, llm: LLM | None, fetcher:
             else:
                 model = (cfg.editor_writer_model or cfg.writer_model) if for_editor else cfg.writer_model
                 draft = write_article(llm, model, materials, glossary=glossary, categories=categories,
-                                      style_guide=settings.style_guide, suggested_category=story.category,
+                                      style_guide=style_guide, suggested_category=story.category,
                                       qa_model=cfg.qa_model or None)
                 go_live = settings.auto_publish and draft.qa_ok and not for_editor
                 if for_editor:

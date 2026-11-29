@@ -148,6 +148,26 @@ class CMSClient:
         self._req("PATCH", f"/media/{media_id}", json={"externalUrl": url, "width": width or None,
                                                          "height": height or None})
 
+    # --- обучение на правках редакции ----------------------------------------------
+    def unanalyzed_edits(self, before: str, limit: int = 5) -> list[dict]:
+        data = self._req("GET", "/article-edits", params={
+            "where[analyzedAt][exists]": "false", "where[updatedAt][less_than]": before,
+            "sort": "updatedAt", "limit": limit, "depth": 0})
+        return data.get("docs", [])
+
+    def update_edit(self, edit_id: Any, data: dict) -> None:
+        self._req("PATCH", f"/article-edits/{edit_id}", json=data)
+
+    def ai_rules(self) -> list[dict]:
+        return self._all("ai-rules")
+
+    def create_ai_rule(self, data: dict) -> dict:
+        res = self._req("POST", "/ai-rules", json=data)
+        return res.get("doc", res)
+
+    def update_ai_rule(self, rule_id: Any, data: dict) -> None:
+        self._req("PATCH", f"/ai-rules/{rule_id}", json=data)
+
     # --- Instagram ----------------------------------------------------------------
     def instagram_settings(self) -> dict:
         return self._req("GET", "/globals/instagram-settings", params={"depth": 0})

@@ -2,6 +2,7 @@ import type { CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionCo
 import { isEditor, isStaff, publishedOrStaff } from '../access'
 import { revalidate } from '../lib/revalidate'
 import { slugify } from '../lib/slugify'
+import { trackEditorialEdit } from './EditorialLearning'
 
 const revalidateSite = () => revalidate('articles')
 
@@ -57,7 +58,7 @@ export const Articles: CollectionConfig = {
         return data
       },
     ],
-    afterChange: [afterChange],
+    afterChange: [afterChange, trackEditorialEdit], // + журнал правок редакции для обучения ИИ
     afterDelete: [afterDelete],
   },
   fields: [

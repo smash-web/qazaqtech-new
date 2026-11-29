@@ -67,3 +67,15 @@
 .qt-share__cancel { border: 0; background: none; color: var(--theme-elevation-500); text-decoration: underline; cursor: pointer; font: inherit; font-size: 13px; }
 .qt-share__status { margin: 4px 0 0; font-size: 13px; color: var(--theme-elevation-600); overflow-wrap: anywhere; }
 .qt-share__status.is-error { color: #d23b3b; }
+
+/* Правки редакции: сравнение текста ИИ и правки */
+.qt-diff { margin: 0 0 24px; }
+.qt-diff__stats { margin: 0 0 10px; font-size: 14px; }
+.qt-diff__plus { color: #1a7f37; }
+.qt-diff__minus { color: #cf222e; }
+.qt-diff__analysis { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--theme-elevation-50); font-size: 14px; }
+.qt-diff__types { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.qt-diff__types span { padding: 2px 8px; border-radius: 999px; background: var(--theme-elevation-150); font-size: 12px; }
+.qt-diff__text { white-space: pre-wrap; line-height: 1.6; padding: 14px; border: 1px solid var(--theme-elevation-150); border-radius: 12px; font-size: 15px; }
+.qt-diff__text ins { background: rgba(26, 127, 55, .18); color: inherit; text-decoration: none; border-radius: 3px; }
+.qt-diff__text del { background: rgba(207, 34, 46, .16); color: inherit; text-decoration: line-through; border-radius: 3px; }

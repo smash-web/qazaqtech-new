@@ -26,6 +26,7 @@ from qtnews.social import post_to_instagram  # noqa: E402
 from qtnews.tiktok import post_to_tiktok  # noqa: E402
 from qtnews.telegram import post_to_telegram  # noqa: E402
 from qtnews.carousel import preview_carousel  # noqa: E402
+from qtnews.learning import learn_from_edits  # noqa: E402
 from qtnews.sozdik import post_sozdik, preview_sozdik  # noqa: E402
 from qtnews.reels import clone_voice, kick_reel, prepare_reel, publish_reel  # noqa: E402
 
@@ -93,6 +94,14 @@ class handler(BaseHTTPRequestHandler):  # noqa: N801 — имя требует V
                 result["collect"] = collect(cfg, db, cms, fetcher)
             if step in ("both", "process"):
                 result["process"] = process(cfg, db, cms, llm, fetcher, make_images(cfg), deadline=deadline)
+            if step in ("both", "learn"):
+                # разбор свежих правок редакции → правила для ИИ-писателя (дёшево: только если есть новые правки)
+                try:
+                    result["learn"] = learn_from_edits(cms, llm, cfg.writer_model,
+                                                       limit=int(payload.get("limit") or (5 if step == "learn" else 3)), deadline=deadline)
+                except Exception as exc:  # noqa: BLE001 — обучение не должно ронять конвейер
+                    logging.warning("Обучение на правках: %s", exc)
+                    result["learn"] = {"error": str(exc)[:200]}
             if step == "covers":
                 if getattr(llm, "budget", None) is not None:
                     llm.budget.deadline = deadline

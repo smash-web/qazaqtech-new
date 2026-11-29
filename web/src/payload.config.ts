@@ -18,6 +18,7 @@ import { TelegramSettings } from './globals/TelegramSettings'
 import { ReelsSettings } from './globals/ReelsSettings'
 import { PipelineSettings } from './globals/PipelineSettings'
 import { SiteSettings } from './globals/SiteSettings'
+import { AiRules, ArticleEdits } from './collections/EditorialLearning'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -35,7 +36,7 @@ export default buildConfig({
       graphics: { Logo: '/components/admin/Brand#Logo', Icon: '/components/admin/Brand#Icon' },
     },
   },
-  collections: [Articles, Categories, Pages, Media, Sources, Glossary, Users],
+  collections: [Articles, Categories, Pages, Media, Sources, Glossary, Users, ArticleEdits, AiRules],
   globals: [SiteSettings, PipelineSettings, InstagramSettings, TikTokSettings, TelegramSettings, ReelsSettings],
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || '',
