@@ -93,7 +93,11 @@ export const Media: CollectionConfig = {
   admin: { group: 'Контент', description: 'Фото для статей. Загрузите файл и коротко опишите, что на нём.' },
   access: { read: anyone, create: isStaff, update: isStaff, delete: isEditor },
   // Временный режим: фото можно задать внешней ссылкой (Wikimedia) без загрузки файла в хранилище
-  hooks: { afterRead: [({ doc }) => applyExternalUrl(doc)] },
+  hooks: {
+    afterRead: [({ doc }) => applyExternalUrl(doc)],
+    // фото входит в кэш статей — при замене фото сбрасываем его
+    afterChange: [({ doc }) => (revalidate('articles', 'pages'), doc)],
+  },
   upload: {
     filesRequiredOnCreate: false,
     staticDir: 'media',
