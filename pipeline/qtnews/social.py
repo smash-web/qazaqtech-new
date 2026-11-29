@@ -16,6 +16,7 @@ from typing import Any
 
 import requests
 
+from .carousel import ensure_slides, slide_urls
 from .cms import CMSClient
 from .config import Config
 from .db import Database
@@ -80,6 +81,24 @@ class InstagramClient:
             data = self._call("POST", f"{ig_id}/media", token, image_url=image_url, caption=caption)
         return str(data["id"])
 
+    def create_carousel(self, ig_id: str, token: str, image_urls: list[str], caption: str,
+                        wait_timeout: float = 60) -> str:
+        """Карусель: сначала контейнер на каждую картинку (is_carousel_item), потом общий — с подписью."""
+        children = []
+        for url in image_urls[:10]:  # Instagram разрешает до 10 слайдов
+            cid = str(self._call("POST", f"{ig_id}/media", token, image_url=url, is_carousel_item="true")["id"])
+            children.append(cid)
+        for cid in children:
+            self.wait_ready(cid, token, timeout=wait_timeout)
+        params = {"media_type": "CAROUSEL", "children": ",".join(children), "caption": caption}
+        try:
+            data = self._call("POST", f"{ig_id}/media", token, is_ai_generated="true", **params)
+        except InstagramError as exc:
+            if "is_ai_generated" not in str(exc):
+                raise
+            data = self._call("POST", f"{ig_id}/media", token, **params)
+        return str(data["id"])
+
     def wait_ready(self, container_id: str, token: str, timeout: float = 60, pause: float = 3) -> None:
         end = time.monotonic() + timeout
         while True:
@@ -142,6 +161,10 @@ def build_caption(article: dict, site_url: str, extra_tags: str = "") -> str:
     return f"{head}\n\n{end}"
 
 
+def _version(article: dict) -> str:
+    return str(article.get("updatedAt") or "")[:19].replace(":", "").replace("-", "")
+
+
 def image_url(article: dict, site_url: str) -> str:
     v = int((_parse(article.get("updatedAt")) or datetime.now(timezone.utc)).timestamp())
     return f"{site_url}/ig/{article['slug']}?v={v}"
@@ -180,7 +203,7 @@ def mark_article(cms: CMSClient, article_id: Any, field: str, text: str) -> None
 
 
 def post_to_instagram(cfg: Config, db: Database, cms: CMSClient, client: InstagramClient | None = None,
-                      now: datetime | None = None, wait_timeout: float = 60) -> dict:
+                      now: datetime | None = None, wait_timeout: float = 60, llm: Any = None) -> dict:
     now = now or datetime.now(timezone.utc)
     stats: dict[str, Any] = {"posted": 0, "failed": 0}
     s = cms.instagram_settings()
@@ -211,7 +234,15 @@ def post_to_instagram(cfg: Config, db: Database, cms: CMSClient, client: Instagr
     for article in share_candidates(cms, db, s, NETWORK, "instagramRequestedAt", now, MAX_ATTEMPTS):
         try:
             caption = build_caption(article, cfg.site_url, s.get("hashtags") or "")
-            container = client.create_image(ig_id, token, image_url(article, cfg.site_url), caption)
+            container = None
+            if (s.get("format") or "single") == "carousel" and llm is not None:
+                slides = ensure_slides(cms, llm, cfg.writer_model, article)
+                if slides:
+                    container = client.create_carousel(
+                        ig_id, token, slide_urls(cfg.site_url, article["slug"], len(slides), _version(article)),
+                        caption, wait_timeout=wait_timeout)
+            if container is None:  # одиночный пост — или если слайды не получились
+                container = client.create_image(ig_id, token, image_url(article, cfg.site_url), caption)
             client.wait_ready(container, token, timeout=wait_timeout)
             db.social_save(article["id"], NETWORK, "posting", attempt=True)
             media_id = client.publish(ig_id, token, container)

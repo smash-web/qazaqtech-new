@@ -145,3 +145,15 @@ def test_manual_mode_posts_only_editor_requests():
     got = share_candidates(CMS(), DB(), {"mode": "manual"}, "instagram", "instagramRequestedAt",
                            datetime(2026, 11, 28, 11, tzinfo=timezone.utc), 2)
     assert [a["id"] for a in got] == [8]
+
+
+def test_carousel_urls_and_slides():
+    from qtnews.carousel import make_slides, slide_urls
+
+    class L:
+        def complete(self, **kw):
+            return '{"slides": [{"title": "Не болды?", "text": "Факт."}, {"title": "", "text": "x"}, {"title": "Сұрақ", "text": "Сіз қалай ойлайсыз?"}]}'
+    slides = make_slides(L(), "m", {"title": "T", "excerpt": "", "content": None})
+    assert [s["title"] for s in slides] == ["Не болды?", "Сұрақ"]
+    assert slide_urls("https://x.kz", "abc", 2, "v1") == [
+        "https://x.kz/ig/abc?v=v1", "https://x.kz/ig/abc/1?v=v1", "https://x.kz/ig/abc/2?v=v1", "https://x.kz/ig/abc/3?v=v1"]

@@ -25,6 +25,7 @@ from qtnews.main import backfill_covers, build_with_cfg, collect, make_images, p
 from qtnews.social import post_to_instagram  # noqa: E402
 from qtnews.tiktok import post_to_tiktok  # noqa: E402
 from qtnews.telegram import post_to_telegram  # noqa: E402
+from qtnews.carousel import preview_carousel  # noqa: E402
 from qtnews.reels import clone_voice, kick_reel, prepare_reel, publish_reel  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -97,7 +98,7 @@ class handler(BaseHTTPRequestHandler):  # noqa: N801 — имя требует V
                 result["covers"] = backfill_covers(cfg, cms, llm, make_images(cfg), cms.used_image_pages(),
                                                    limit=8, deadline=deadline)
             if step == "social":
-                result["social"] = post_to_instagram(cfg, db, cms)
+                result["social"] = post_to_instagram(cfg, db, cms, llm=llm)
             if step == "tiktok":
                 result["tiktok"] = post_to_tiktok(cfg, db, cms)
             if step == "telegram":
@@ -107,6 +108,8 @@ class handler(BaseHTTPRequestHandler):  # noqa: N801 — имя требует V
                                            event=str(payload.get("event") or "")))
             if step == "reel_publish":
                 result.update(publish_reel(cfg, db, cms, payload))
+            if step == "carousel_preview":
+                result.update(preview_carousel(cfg, cms, llm, payload))
             if step == "reel_kick":
                 result.update(kick_reel(cfg, cms))
             if step == "reel_voice":

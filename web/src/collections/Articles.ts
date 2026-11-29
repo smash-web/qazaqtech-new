@@ -122,6 +122,8 @@ export const Articles: CollectionConfig = {
     { name: 'instagramStatus', type: 'text', admin: { hidden: true } },
     { name: 'tiktokRequestedAt', type: 'date', admin: { hidden: true } },
     { name: 'tiktokStatus', type: 'text', admin: { hidden: true } },
+    // тексты слайдов карусели для Instagram (пишет ИИ при публикации; можно поправить и пересобрать)
+    { name: 'carousel', label: 'Карусель Instagram (слайды)', type: 'json', admin: { position: 'sidebar', condition: (data) => Boolean(data?.carousel), description: 'Слайды пишет ИИ. Можно поправить текст — картинки обновятся.' } },
     { name: 'category', label: 'Рубрика', type: 'relationship', relationTo: 'categories', index: true, admin: { position: 'sidebar' } },
     {
       name: 'status',

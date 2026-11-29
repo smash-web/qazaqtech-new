@@ -20,6 +20,13 @@ export const InstagramSettings: GlobalConfig = {
       fields: [
         { name: 'enabled', label: 'Публиковать в Instagram', type: 'checkbox', defaultValue: false },
         {
+          name: 'format', label: 'Формат поста', type: 'select', defaultValue: 'carousel', required: true,
+          options: [
+            { label: 'Карусель: обложка + 3–5 слайдов с фактами + «Толығырақ»', value: 'carousel' },
+            { label: 'Один пост: обложка с заголовком', value: 'single' },
+          ],
+        },
+        {
           name: 'mode', label: 'Что публиковать', type: 'select', defaultValue: 'manual', required: true,
           options: [
             { label: 'Только то, что выбрал редактор (кнопка в статье)', value: 'manual' },
