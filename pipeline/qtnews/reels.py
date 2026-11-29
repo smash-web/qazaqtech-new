@@ -847,6 +847,9 @@ def publish_reel(cfg: Config, db: Database, cms: CMSClient, payload: dict, ig: I
                                      article, video_url, str(payload.get("teaser") or ""), tg))]
     if payload.get("review_only"):  # повторно прислать рилс себе, без публикации в сети
         targets = [t for t in targets if t[0] == "review"]
+    elif payload.get("networks"):  # редактор сам выбрал, куда выпустить этот рилс (без рассылки на проверку)
+        chosen = {str(n) for n in payload["networks"]}
+        targets = [(n, True, fn) for n, _on, fn in targets if n in chosen and n != "review"]
     for name, on, fn in targets:
         if not on:
             continue
