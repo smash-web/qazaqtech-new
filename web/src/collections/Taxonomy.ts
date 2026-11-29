@@ -79,6 +79,9 @@ export const Glossary: CollectionConfig = {
     { name: 'kk', label: 'На казахском', type: 'text' },
     { name: 'doNotTranslate', label: 'Не переводить', type: 'checkbox', defaultValue: false },
     { name: 'note', label: 'Пояснение', type: 'text' },
+    // рубрика «IT сөздік» в Instagram: ИИ пишет объяснение термина, пост уходит раз в день
+    { name: 'sozdik', label: 'IT сөздік (пост в Instagram)', type: 'json', admin: { description: 'Текст для поста «IT сөздік»: пишет ИИ. Можно поправить до публикации.' } },
+    { name: 'sozdikPostedAt', label: 'Опубликован в IT сөздік', type: 'date', admin: { readOnly: true } },
   ],
 }
 

@@ -157,3 +157,18 @@ def test_carousel_urls_and_slides():
     assert [s["title"] for s in slides] == ["Не болды?", "Сұрақ"]
     assert slide_urls("https://x.kz", "abc", 2, "v1") == [
         "https://x.kz/ig/abc?v=v1", "https://x.kz/ig/abc/1?v=v1", "https://x.kz/ig/abc/2?v=v1", "https://x.kz/ig/abc/3?v=v1"]
+
+
+def test_sozdik_explain_and_urls():
+    from qtnews.sozdik import caption_for, explain, slide_urls
+
+    class L:
+        def complete(self, **kw):
+            assert "нейрондық желі" in kw["prompt"]
+            return ('{"slides": [{"title": "Бұл не?", "text": "Ми сияқты жұмыс істейтін бағдарлама."},'
+                    '{"title": "Қайда?", "text": "Смартфондағы бет тану."}], "caption": "Нейрондық желі деген не?"}')
+    c = explain(L(), "m", {"term": "neural network", "kk": "нейрондық желі"})
+    assert len(c["slides"]) == 2 and c["caption"]
+    assert slide_urls("https://x.kz", 7, 2, "v")[0] == "https://x.kz/ig/sozdik/7/0?v=v"
+    assert len(slide_urls("https://x.kz", 7, 2, "v")) == 4
+    assert caption_for({"term": "neural network", "kk": "нейрондық желі"}, c, "https://x.kz").startswith("IT сөздік")
