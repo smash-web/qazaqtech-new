@@ -429,7 +429,8 @@ def test_no_image_holds_article(db):
 def test_backfill_releases_held_article():
     cms = MediaCMS(True)
     cms.without = [
-        {"id": 1, "status": "review", "qaNotes": NO_IMAGE_NOTE, "title": "T", "tags": [{"tag": "Nvidia"}], "slug": "t"},
+        {"id": 1, "status": "review", "qaNotes": NO_IMAGE_NOTE, "title": "T", "tags": [{"tag": "Nvidia"}], "slug": "t",
+         "createdAt": datetime.now(timezone.utc).isoformat()},
         {"id": 2, "status": "review", "qaNotes": "факт не подтверждён", "title": "R", "tags": [], "slug": "r"},
         {"id": 3, "status": "published", "title": "P", "tags": [{"tag": "Apple"}], "slug": "p",
          "category": {"slug": "gadgets"}},
