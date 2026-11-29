@@ -28,7 +28,11 @@ SLIDES_PROMPT = """Мақала: «{title}»
 - "title": 2–6 сөз, мәнін ашатын тақырып (мыс.: «Не болды?», «Неге маңызды?», «Сандар», «Әрі қарай не?»);
 - "text": 1–3 қысқа сөйлем, барлығы 220 таңбадан аспасын. Сандарды цифрмен жаз.
 Соңғы слайд — оқырманға сұрақ немесе қорытынды ой (пікір жазуға шақыратындай).
-JSON: {{"slides": [{{"title": "...", "text": "..."}}]}}"""
+Сондай-ақ "hook" — мұқабаға (1-бет) арналған ХУК: 5–12 сөз, ленттағы адамды тоқтатып, карусельді парақтатуға
+мәжбүр ететін қысқа, тартымды, таңғалдыратын сөйлем немесе сұрақ. Жаңалықтың ең қызық тұсын ұста, оқырманның
+өміріне байланыстыр, бірақ ойдан ештеңе қоспа, кликбейт өтірік болмасын. Мысалдар: «Mac-ыңыз келесі айда мүлде
+басқаша болады», «Енді Safari-де вкладкалар жоғалып кетпейді — неге?».
+JSON: {{"hook": "...", "slides": [{{"title": "...", "text": "..."}}]}}"""
 
 MAX_SLIDES = 5
 
@@ -52,6 +56,7 @@ def make_slides(llm: LLM, model: str, article: dict) -> list[dict]:
             time.sleep(4 * (attempt + 1))
     if isinstance(data, list):
         data = {"slides": data}
+    hook = str((data or {}).get("hook") or "").strip()[:110]
     slides = []
     for s in (data or {}).get("slides") or []:
         if not isinstance(s, dict):
@@ -59,25 +64,26 @@ def make_slides(llm: LLM, model: str, article: dict) -> list[dict]:
         title, text = str(s.get("title") or "").strip(), str(s.get("text") or "").strip()
         if title and text:
             slides.append({"title": title[:60], "text": text[:260]})
-    return slides[:MAX_SLIDES]
+    return {"hook": hook, "slides": slides[:MAX_SLIDES]}
 
 
 def ensure_slides(cms: Any, llm: LLM, model: str, article: dict) -> list[dict]:
     """Слайды из статьи; если их ещё нет — написать и сохранить в статье."""
-    saved = (article.get("carousel") or {}).get("slides") if isinstance(article.get("carousel"), dict) else None
-    if saved:
-        return saved
-    slides = make_slides(llm, model, article)
-    if slides:
-        cms.update_article(article["id"], {"carousel": {"slides": slides}})
-    return slides
+    saved = article.get("carousel") if isinstance(article.get("carousel"), dict) else None
+    if saved and saved.get("slides") and saved.get("hook"):
+        return saved["slides"]
+    made = make_slides(llm, model, article)
+    if made["slides"]:
+        cms.update_article(article["id"], {"carousel": made})
+    return made["slides"]
 
 
 def slide_urls(site_url: str, slug: str, n_content: int, version: str = "") -> list[str]:
     """Обложка + слайды с фактами + финальный слайд. version — сбрасывает кэш картинок после правки текста."""
     v = f"?v={version}" if version else ""
     base = f"{site_url}/ig/{slug}"
-    return [f"{base}{v}"] + [f"{base}/{i}{v}" for i in range(1, n_content + 2)]
+    cover = f"{base}?hook=1" + (f"&v={version}" if version else "")  # обложка с хуком вместо заголовка
+    return [cover] + [f"{base}/{i}{v}" for i in range(1, n_content + 2)]
 
 
 def preview_carousel(cfg: Any, cms: Any, llm: LLM, payload: dict, tg: Any = None) -> dict:

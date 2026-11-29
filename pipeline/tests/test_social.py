@@ -152,11 +152,11 @@ def test_carousel_urls_and_slides():
 
     class L:
         def complete(self, **kw):
-            return '{"slides": [{"title": "Не болды?", "text": "Факт."}, {"title": "", "text": "x"}, {"title": "Сұрақ", "text": "Сіз қалай ойлайсыз?"}]}'
-    slides = make_slides(L(), "m", {"title": "T", "excerpt": "", "content": None})
-    assert [s["title"] for s in slides] == ["Не болды?", "Сұрақ"]
+            return '{"hook": "Mac-ыңыз өзгереді", "slides": [{"title": "Не болды?", "text": "Факт."}, {"title": "", "text": "x"}, {"title": "Сұрақ", "text": "Сіз қалай ойлайсыз?"}]}'
+    made = make_slides(L(), "m", {"title": "T", "excerpt": "", "content": None})
+    assert [s["title"] for s in made["slides"]] == ["Не болды?", "Сұрақ"] and made["hook"] == "Mac-ыңыз өзгереді"
     assert slide_urls("https://x.kz", "abc", 2, "v1") == [
-        "https://x.kz/ig/abc?v=v1", "https://x.kz/ig/abc/1?v=v1", "https://x.kz/ig/abc/2?v=v1", "https://x.kz/ig/abc/3?v=v1"]
+        "https://x.kz/ig/abc?hook=1&v=v1", "https://x.kz/ig/abc/1?v=v1", "https://x.kz/ig/abc/2?v=v1", "https://x.kz/ig/abc/3?v=v1"]
 
 
 def test_sozdik_explain_and_urls():

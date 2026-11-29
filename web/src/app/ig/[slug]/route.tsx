@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og'
 import sharp from 'sharp'
-import { articleBySlug } from '@/lib/cms'
+import { articleBySlug, getCMS } from '@/lib/cms'
 import { brandLogo, COVER_THEME, LOGO_RATIO } from '@/lib/cover'
 import { loadFont } from '@/lib/ogFonts'
 import { SITE } from '@/lib/site'
@@ -54,16 +54,26 @@ function photoCredit(credit: string | null | undefined): string {
 }
 
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
-  const story = new URL(req.url).searchParams.get('format') === 'story'
+  const sp = new URL(req.url).searchParams
+  const story = sp.get('format') === 'story'
   const H = story ? STORY_H : POST_H
-  const article = await articleBySlug((await params).slug)
+  const slug = (await params).slug
+  const article = await articleBySlug(slug)
   if (!article) return new Response('Not found', { status: 404 })
+  // обложка карусели: вместо заголовка — цепляющий хук (пишет ИИ вместе со слайдами), без кэша
+  let hook = ''
+  if (sp.get('hook') === '1') {
+    const payload = await getCMS()
+    const fresh = await payload.find({ collection: 'articles', where: { slug: { equals: slug } }, limit: 1, depth: 0 })
+    hook = String((fresh.docs[0] as unknown as { carousel?: { hook?: string } } | undefined)?.carousel?.hook || '').trim()
+  }
 
   const { ink, sky } = COVER_THEME
   const logoSrc = await brandLogo(SITE.url)
   const img = asMedia(article.coverImage)
   const photo = await photoDataUrl(img?.url || img?.sizes?.hero?.url, H)
-  const raw = article.title.length > 140 ? `${article.title.slice(0, 137)}…` : article.title
+  const headline = hook || article.title
+  const raw = headline.length > 140 ? `${headline.slice(0, 137)}…` : headline
   const { main, tail } = splitTitle(raw)
   const size = titleSize(raw.length)
   const label = (asCategory(article.category)?.name || 'Технология').toLocaleUpperCase('kk-KZ')
