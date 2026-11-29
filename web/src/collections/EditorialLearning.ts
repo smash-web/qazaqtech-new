@@ -94,7 +94,7 @@ export const ArticleEdits: CollectionConfig = {
     defaultColumns: ['titleAfter', 'summary', 'editor', 'analyzedAt', 'updatedAt'],
     hidden: hiddenUnless('developer', 'admin', 'editor'),
     description:
-      'Что редакция исправляет в статьях ИИ. Записывается само при сохранении статьи. Раз в день ИИ разбирает правки и выводит правила.',
+      'Что редакция исправляет в статьях ИИ. Записывается само при сохранении статьи ИИ. Через 30–60 минут после правки ИИ разбирает её и выводит правила.',
   },
   defaultSort: '-updatedAt',
   access: { read: isStaff, create: () => false, update: isStaff, delete: isEditor },
