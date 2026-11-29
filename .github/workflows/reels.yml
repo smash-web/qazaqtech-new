@@ -12,6 +12,18 @@ on:
         description: "Только собрать видео, не публиковать"
         type: boolean
         default: false
+      article_id:
+        description: "Рилс по конкретной статье (id)"
+        type: string
+        default: ""
+      notes:
+        description: "Доп. свежие факты для сценария"
+        type: string
+        default: ""
+      chat:
+        description: "Прислать только в этот Telegram-чат (без публикации)"
+        type: string
+        default: ""
 
 permissions:
   contents: write   # загрузить видео в релиз
@@ -41,4 +53,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PIPELINE_URL: https://qazaqtech-pipeline.vercel.app
           PREVIEW: ${{ inputs.preview }}
+          ARTICLE_ID: ${{ inputs.article_id }}
+          NOTES: ${{ inputs.notes }}
+          CHAT: ${{ inputs.chat }}
         run: python reels/make_reel.py

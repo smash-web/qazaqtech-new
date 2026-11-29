@@ -525,10 +525,13 @@ TAGS_RULE = ("\nҮн тегтері: hook, lead, body, question ішінде Ele
              "артық емес, тегтер тек ағылшынша, төртбұрышты жақшада.")
 
 
-def write_script(llm: LLM, model: str, article: dict, tags: bool = False) -> dict:
+def write_script(llm: LLM, model: str, article: dict, tags: bool = False, notes: str = "") -> dict:
+    extra = ("\nРедакцияның қосымша соңғы деректері (тексерілген, сценарийде қолдануға болады):\n" + notes.strip()
+             if notes.strip() else "")
     data = complete_json(llm, model=model, system=SCRIPT_SYSTEM, max_tokens=2000, temperature=0.7,
                          prompt=SCRIPT_PROMPT.format(title=article.get("title", ""), excerpt=article.get("excerpt", ""),
-                                                     body=lexical_text(article.get("content"))) + (TAGS_RULE if tags else ""))
+                                                     body=lexical_text(article.get("content"))) + extra
+                         + (TAGS_RULE if tags else ""))
     if isinstance(data, list):  # иногда ИИ оборачивает ответ в список
         data = next((x for x in data if isinstance(x, dict)), {})
     hook, lead = _clean(data.get("hook", "")), _clean(data.get("lead", ""))
@@ -600,7 +603,8 @@ KZ_MONTHS = ["ҚАҢТАР", "АҚПАН", "НАУРЫЗ", "СӘУІР", "МАМ
 
 
 def prepare_reel(cfg: Config, db: Database, cms: CMSClient, llm: LLM | None, eleven: ElevenLabsClient | None = None,
-                 now: datetime | None = None, force: bool = False, event: str = "") -> dict:
+                 now: datetime | None = None, force: bool = False, event: str = "",
+                 article_id: Any = None, notes: str = "") -> dict:
     """force — ручной запуск (предпросмотр): без проверки «Делать рилсы» и дневного лимита."""
     now = now or datetime.now(timezone.utc)
     s = cms.reels_settings()
@@ -615,13 +619,14 @@ def prepare_reel(cfg: Config, db: Database, cms: CMSClient, llm: LLM | None, ele
         return {"skip": "daily limit"}
     if llm is None:
         return {"skip": "no llm"}
-    article = pick_article(cms, db, s, now, llm, cfg.writer_model, force)
+    # ручной рилс по конкретной статье (редактор выбрал сам)
+    article = cms.article(article_id) if article_id else pick_article(cms, db, s, now, llm, cfg.writer_model, force)
     if not article:
         return {"skip": "no fresh articles"}
     aid = article["id"]
     db.social_save(aid, REEL, "rendering", attempt=True)
     try:
-        script = write_script(llm, cfg.writer_model, article, tags=bool(s.get("audioTags")))
+        script = write_script(llm, cfg.writer_model, article, tags=bool(s.get("audioTags")), notes=notes)
         gender = "f" if s.get("presenter") == "f" else "m"
         voice = (s.get("voiceId") or "").strip() or DEFAULT_VOICES[gender]
         # голосу — числа словами и бренды с произношением; длины частей считаем уже по озвучиваемому тексту
@@ -774,10 +779,14 @@ def _review_reel(cfg: Config, s: dict, article: dict, video_url: str, teaser: st
 GH_DISPATCH = "https://api.github.com/repos/smash-web/qazaqtech-new/actions/workflows/reels.yml/dispatches"
 
 
-def kick_reel(cfg: Config, cms: CMSClient) -> dict:
-    """Запуск сборки рилса по расписанию из базы (pg_cron): расписание GitHub ненадёжно, пропускает запуски."""
+def kick_reel(cfg: Config, cms: CMSClient, manual: dict | None = None) -> dict:
+    """Запуск сборки рилса по расписанию из базы (pg_cron): расписание GitHub ненадёжно, пропускает запуски.
+
+    manual = {article_id, notes, chat} — ручной рилс по статье: превью только в chat, без публикации.
+    """
     s = cms.reels_settings()
-    if not s.get("enabled"):
+    manual = {k: str(v) for k, v in (manual or {}).items() if k in ("article_id", "notes", "chat") and v}
+    if not s.get("enabled") and not manual:
         return {"skip": "disabled"}
     token = (s.get("githubToken") or "").strip()
     if not token:
@@ -788,13 +797,13 @@ def kick_reel(cfg: Config, cms: CMSClient) -> dict:
         runs = requests.get(GH_DISPATCH.replace("/dispatches", "/runs"), timeout=20, headers=hdr,
                             params={"per_page": 5}).json().get("workflow_runs") or []
         now = datetime.now(timezone.utc)
-        for run in runs:
+        for run in runs if not manual else []:
             started = datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
             if run.get("event") != "schedule" and (now - started).total_seconds() < 40 * 60:
                 return {"skip": f"already started {run['created_at']}"}
     except (requests.RequestException, ValueError, KeyError) as exc:
         log.warning("Рилс: не удалось проверить запуски GitHub: %s", exc)
-    r = requests.post(GH_DISPATCH, timeout=20, json={"ref": "main", "inputs": {"preview": False}}, headers=hdr)
+    r = requests.post(GH_DISPATCH, timeout=20, json={"ref": "main", "inputs": {"preview": False, **manual}}, headers=hdr)
     if r.status_code >= 300:
         cms.update_reels_settings({"lastError": f"GitHub {r.status_code}: {r.text[:200]}"})
         return {"error": f"github {r.status_code}"}
@@ -819,6 +828,10 @@ def publish_reel(cfg: Config, db: Database, cms: CMSClient, payload: dict, ig: I
         return {"preview": payload["preview_url"]}
     video_url = payload["video_url"]
     s = cms.reels_settings()
+    if payload.get("chat"):  # превью только одному человеку
+        s = {**s, "reviewChatId": str(payload["chat"])}
+        # «preview» — авторасписание эту статью не возьмёт и не опубликует без решения редактора
+        db.social_save(aid, REEL, "preview", media_id=payload.get("video_url"))
     article = cms.article(aid)
     if not payload.get("review_only"):
         db.social_save(aid, REEL, "posted", media_id=video_url)

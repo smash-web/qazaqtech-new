@@ -68,10 +68,17 @@ def scene_times(job: dict) -> tuple[float, float, float, float | None]:
 
 
 PREVIEW = os.environ.get("PREVIEW", "").lower() in ("1", "true", "yes")
+# Ручной рилс по статье: собрать и прислать только в CHAT (без публикации в соцсети)
+ARTICLE_ID = os.environ.get("ARTICLE_ID", "").strip()
+NOTES = os.environ.get("NOTES", "").strip()
+CHAT = os.environ.get("CHAT", "").strip()
 
 
 def main() -> int:
-    prep = call("reel_prepare", {"force": True} if PREVIEW else {"event": os.environ.get("GITHUB_EVENT_NAME", "")})
+    if ARTICLE_ID:
+        prep = call("reel_prepare", {"force": True, "article_id": ARTICLE_ID, "notes": NOTES})
+    else:
+        prep = call("reel_prepare", {"force": True} if PREVIEW else {"event": os.environ.get("GITHUB_EVENT_NAME", "")})
     job = prep.get("job")
     if not job:
         print("Рилс не нужен:", {k: v for k, v in prep.items() if k != "seconds"})
@@ -127,7 +134,10 @@ def main() -> int:
         call("reel_publish", {"article_id": aid, "preview_url": url})
         print("ПРЕДПРОСМОТР:", url)
         return 0
-    res = call("reel_publish", {"article_id": aid, "video_url": url, "teaser": job.get("teaser")}, timeout=320)
+    body = {"article_id": aid, "video_url": url, "teaser": job.get("teaser")}
+    if CHAT:  # ручной рилс — только превью одному получателю
+        body.update(review_only=True, chat=CHAT)
+    res = call("reel_publish", body, timeout=320)
     print(json.dumps({k: v for k, v in res.items() if k != "seconds"}, ensure_ascii=False))
     return 0
 
