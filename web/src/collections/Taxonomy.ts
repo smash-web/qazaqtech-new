@@ -101,7 +101,8 @@ export const Media: CollectionConfig = {
   upload: {
     filesRequiredOnCreate: false,
     staticDir: 'media',
-    mimeTypes: ['image/*'],
+    // без SVG: в нём можно спрятать скрипт
+    mimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'],
     imageSizes: [
       { name: 'card', width: 640, height: 360, position: 'centre' },
       { name: 'hero', width: 1280, height: 720, position: 'centre' },

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import logging
+import re
+from urllib.parse import urlparse
 from dataclasses import dataclass, field
 
 from .db import Item
@@ -149,6 +151,21 @@ def material_chars(materials: list[SourceMaterial]) -> int:
     return sum(max(len(m.full_text or ""), len(m.summary or "")) for m in materials)
 
 
+_MD_LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
+OWN_HOSTS = {"techtalq.kz", "www.techtalq.kz"}
+
+
+def _host(url: str) -> str:
+    return (urlparse(url).hostname or "").lower().removeprefix("www.")
+
+
+def safe_links(markdown: str, materials: list[SourceMaterial]) -> str:
+    """Защита от промпт-инъекций в источниках: в статье ИИ оставляем ссылки только на сайты источников
+    этой новости и на наш сайт; любая другая ссылка (возможно, фишинговая) превращается в обычный текст."""
+    allowed = {_host(m.url) for m in materials if m.url} | {h.removeprefix("www.") for h in OWN_HOSTS}
+    return _MD_LINK.sub(lambda m: m.group(0) if _host(m.group(2)) in allowed else m.group(1), markdown)
+
+
 def _to_draft(data: dict, materials: list[SourceMaterial], categories: list[dict],
               fallback_category: str | None) -> Draft:
     if not isinstance(data, dict):
@@ -162,7 +179,7 @@ def _to_draft(data: dict, materials: list[SourceMaterial], categories: list[dict
     return Draft(
         title=title[:160],
         excerpt=str(data.get("excerpt", "")).strip()[:300],
-        body_markdown=body,
+        body_markdown=safe_links(body, materials),
         tags=[str(t).strip()[:40] for t in data.get("tags", []) if str(t).strip()][:6],
         seo_title=str(data.get("seo_title", title)).strip()[:70],
         seo_description=str(data.get("seo_description", data.get("excerpt", ""))).strip()[:170],

@@ -1,4 +1,4 @@
-import type { CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionConfig } from 'payload'
+import type { CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionConfig, FieldAccess } from 'payload'
 import { isEditor, isStaff, publishedOrStaff } from '../access'
 import { revalidate } from '../lib/revalidate'
 import { slugify } from '../lib/slugify'
@@ -14,6 +14,9 @@ const afterDelete: CollectionAfterDeleteHook = ({ doc }) => {
   if (doc.status === 'published') revalidateSite()
   return doc
 }
+
+/** Служебные поля статьи не отдаём публичному API (сайт читает их через Local API в обход проверки) */
+const staffOnly: FieldAccess = ({ req }) => Boolean((req.user as { role?: string } | null)?.role)
 
 export const Articles: CollectionConfig = {
   slug: 'articles',
@@ -119,12 +122,12 @@ export const Articles: CollectionConfig = {
       admin: { position: 'sidebar', components: { Field: '/components/admin/SocialShare#SocialShare' } },
     },
     // заявка редактора на пост в соцсети и итог от конвейера (показываются в блоке выше)
-    { name: 'instagramRequestedAt', type: 'date', admin: { hidden: true } },
-    { name: 'instagramStatus', type: 'text', admin: { hidden: true } },
-    { name: 'tiktokRequestedAt', type: 'date', admin: { hidden: true } },
-    { name: 'tiktokStatus', type: 'text', admin: { hidden: true } },
+    { name: 'instagramRequestedAt', access: { read: staffOnly }, type: 'date', admin: { hidden: true } },
+    { name: 'instagramStatus', access: { read: staffOnly }, type: 'text', admin: { hidden: true } },
+    { name: 'tiktokRequestedAt', access: { read: staffOnly }, type: 'date', admin: { hidden: true } },
+    { name: 'tiktokStatus', access: { read: staffOnly }, type: 'text', admin: { hidden: true } },
     // тексты слайдов карусели для Instagram (пишет ИИ при публикации; можно поправить и пересобрать)
-    { name: 'carousel', label: 'Карусель Instagram (слайды)', type: 'json', admin: { position: 'sidebar', condition: (data) => Boolean(data?.carousel), description: 'Слайды пишет ИИ. Можно поправить текст — картинки обновятся.' } },
+    { name: 'carousel', access: { read: staffOnly }, label: 'Карусель Instagram (слайды)', type: 'json', admin: { position: 'sidebar', condition: (data) => Boolean(data?.carousel), description: 'Слайды пишет ИИ. Можно поправить текст — картинки обновятся.' } },
     { name: 'category', label: 'Рубрика', type: 'relationship', relationTo: 'categories', index: true, admin: { position: 'sidebar' } },
     {
       name: 'status',
@@ -143,7 +146,7 @@ export const Articles: CollectionConfig = {
     },
     { name: 'publishedAt', label: 'Дата публикации', type: 'date', index: true, admin: { position: 'sidebar', description: 'Можно не трогать: поставится сама в момент публикации.', date: { pickerAppearance: 'dayAndTime' } } },
     { name: 'publishedBy', label: 'Опубликовал', type: 'text', access: { read: ({ req }) => Boolean(req.user) }, admin: { position: 'sidebar', readOnly: true, condition: (data) => Boolean(data?.publishedBy) } },
-    { name: 'qaNotes', label: 'Замечания ИИ-проверки', type: 'textarea', admin: { position: 'sidebar', readOnly: true, condition: (data) => Boolean(data?.qaNotes) } },
+    { name: 'qaNotes', access: { read: staffOnly }, label: 'Замечания ИИ-проверки', type: 'textarea', admin: { position: 'sidebar', readOnly: true, condition: (data) => Boolean(data?.qaNotes) } },
     { name: 'views', label: 'Просмотры', type: 'number', defaultValue: 0, access: { update: () => false }, admin: { position: 'sidebar', readOnly: true } },
     {
       type: 'collapsible',
@@ -165,11 +168,11 @@ export const Articles: CollectionConfig = {
             beforeValidate: [({ value, data }) => (value ? slugify(String(value)) : slugify(String(data?.title || '')))],
           },
         },
-        { name: 'viewsBase', label: 'Стартовые просмотры', type: 'number', defaultValue: 0, admin: { readOnly: true, description: 'Настоящие просмотры = «Просмотры» минус это число.' } },
-        { name: 'needsTranslation', label: 'Нужен перевод', type: 'checkbox', defaultValue: false, index: true, admin: { description: 'Черновик конвейера без ИИ: текст источников на языке оригинала' } },
+        { name: 'viewsBase', access: { read: staffOnly }, label: 'Стартовые просмотры', type: 'number', defaultValue: 0, admin: { readOnly: true, description: 'Настоящие просмотры = «Просмотры» минус это число.' } },
+        { name: 'needsTranslation', access: { read: staffOnly }, label: 'Нужен перевод', type: 'checkbox', defaultValue: false, index: true, admin: { description: 'Черновик конвейера без ИИ: текст источников на языке оригинала' } },
         { name: 'aiGenerated', label: 'Подготовлено ИИ', type: 'checkbox', defaultValue: false },
-        { name: 'importanceScore', label: 'Оценка важности (0–10)', type: 'number', admin: { readOnly: true } },
-        { name: 'pipelineStoryId', label: 'ID сюжета конвейера', type: 'number', unique: true, index: true, admin: { readOnly: true } },
+        { name: 'importanceScore', access: { read: staffOnly }, label: 'Оценка важности (0–10)', type: 'number', admin: { readOnly: true } },
+        { name: 'pipelineStoryId', access: { read: staffOnly }, label: 'ID сюжета конвейера', type: 'number', unique: true, index: true, admin: { readOnly: true } },
       ],
     },
   ],

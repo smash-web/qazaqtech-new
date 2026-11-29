@@ -599,3 +599,12 @@ def test_editor_queue_gets_next_best_story_on_light_model(db, monkeypatch):
     models = [c["model"] for c in llm.prompts]
     assert models[1] == "big" and "light" in models[3:]
     assert db.count_editor_queue_since("0") == 1 and db.count_published_since("0") == 1
+
+
+def test_safe_links_drops_foreign_links():
+    from qtnews.writer import SourceMaterial, safe_links
+    mats = [SourceMaterial("The Verge", "https://www.theverge.com/a/b", "t", "s")]
+    md = "Толығы [The Verge](https://theverge.com/a/b) мен [бізде](https://techtalq.kz/x). [Жүктеу](https://evil.example/app)"
+    out = safe_links(md, mats)
+    assert "[The Verge](https://theverge.com/a/b)" in out and "[бізде](https://techtalq.kz/x)" in out
+    assert "evil.example" not in out and "Жүктеу" in out
