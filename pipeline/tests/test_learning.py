@@ -17,6 +17,17 @@ class FakeCMS:
         self.edits = edits
         self.rules = rules or []
         self.updated_edits = {}
+        self.style = {}
+        self.recent = []
+
+    def ai_style(self):
+        return self.style
+
+    def update_ai_style(self, data):
+        self.style.update(data)
+
+    def recent_analyzed_edits(self, limit=8):
+        return self.recent[:limit]
 
     def unanalyzed_edits(self, before, limit=5):
         return self.edits[:limit]
@@ -69,3 +80,23 @@ def test_same_article_not_counted_and_locked_rule_untouched():
     cms.edits = [{"id": 4, "article": 12, "stats": {}}]
     learn_from_edits(cms, FakeLLM([ANALYSIS, merge]), "m")
     assert rule["evidence"] == 2 and rule["rule"] == "Своё правило" and rule["active"] is False  # закреплено
+
+
+def test_lexicon_profile_and_guide():
+    from qtnews.learning import PROFILE_EVERY
+    diff = [["=", "Компания "], ["-", "жүзеге асырды"], ["+", "жасады"], ["=", " жаңарту."]]
+    edits = [{"id": i, "article": 20 + i, "stats": {"changeRatio": 0.3}, "diff": diff,
+              "titleAfter": "Т", "excerptAfter": "А", "textAfter": "Редактор мәтіні " * 20} for i in range(PROFILE_EVERY)]
+    cms = FakeCMS(list(edits))
+    cms.recent = [dict(e, analysis={"summary": "s", "structure": "лид қысқарды"}) for e in edits]
+    analysis = dict(ANALYSIS, rules=[], wording=[{"ai": "жүзеге асырды", "human": "жасады", "why": "канцелярит"}])
+    profile = {"profile": "1. Структура: лид — одно предложение. " * 10}
+    stats = learn_from_edits(cms, FakeLLM([analysis] * PROFILE_EVERY + [profile]), "m", limit=10)
+    assert stats["analyzed"] == PROFILE_EVERY and stats["style"]["profile_updated"]
+    # одна правка — один голос за пару (diff и аналитик нашли одно и то же)
+    assert cms.style["lexicon"]["жүзеге асырды"]["жасады"] == PROFILE_EVERY
+    assert cms.style["editsSinceProfile"] == 0 and "Редактор мәтіні" in cms.style["exemplar"]
+    guide = learned_guide(cms)
+    assert "Портрет стиля" in guide and "жүзеге асырды → жасады" in guide and "<example>" in guide
+    cms.style["useInWriter"] = False
+    assert learned_guide(cms) == ""

@@ -19,6 +19,7 @@ import { ReelsSettings } from './globals/ReelsSettings'
 import { PipelineSettings } from './globals/PipelineSettings'
 import { SiteSettings } from './globals/SiteSettings'
 import { AiRules, ArticleEdits } from './collections/EditorialLearning'
+import { AiStyle } from './globals/AiStyle'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -37,7 +38,7 @@ export default buildConfig({
     },
   },
   collections: [Articles, Categories, Pages, Media, Sources, Glossary, Users, ArticleEdits, AiRules],
-  globals: [SiteSettings, PipelineSettings, InstagramSettings, TikTokSettings, TelegramSettings, ReelsSettings],
+  globals: [SiteSettings, PipelineSettings, InstagramSettings, TikTokSettings, TelegramSettings, ReelsSettings, AiStyle],
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || '',
   db: postgresAdapter({

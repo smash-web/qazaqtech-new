@@ -6,6 +6,7 @@ type Op = ['=' | '+' | '-', string]
 type Stats = {
   wordsAdded?: number; wordsRemoved?: number; changeRatio?: number
   paragraphs?: [number, number]; headings?: [number, number]; listItems?: [number, number]
+  sentenceWords?: [number, number]; paragraphWords?: [number, number]
 }
 type Analysis = { types?: string[]; summary?: string; changes?: { what?: string; why?: string }[] }
 
@@ -18,7 +19,7 @@ export function EditDiff() {
   const { value: stats } = useField<Stats>({ path: 'stats' })
   const { value: analysis } = useField<Analysis>({ path: 'analysis' })
   if (!Array.isArray(diff) || !diff.length) return null
-  const structure = [pair('абзацы', stats?.paragraphs), pair('подзаголовки', stats?.headings), pair('пункты списков', stats?.listItems)].filter(Boolean)
+  const structure = [pair('абзацы', stats?.paragraphs), pair('подзаголовки', stats?.headings), pair('пункты списков', stats?.listItems), pair('слов в предложении', stats?.sentenceWords), pair('слов в абзаце', stats?.paragraphWords)].filter(Boolean)
   return (
     <div className="qt-diff">
       <p className="qt-diff__stats">

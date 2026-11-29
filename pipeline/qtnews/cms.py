@@ -158,6 +158,17 @@ class CMSClient:
     def update_edit(self, edit_id: Any, data: dict) -> None:
         self._req("PATCH", f"/article-edits/{edit_id}", json=data)
 
+    def ai_style(self) -> dict:
+        return self._req("GET", "/globals/ai-style", params={"depth": 0})
+
+    def update_ai_style(self, data: dict) -> None:
+        self._req("POST", "/globals/ai-style", json=data)
+
+    def recent_analyzed_edits(self, limit: int = 8) -> list[dict]:
+        data = self._req("GET", "/article-edits", params={
+            "where[analyzedAt][exists]": "true", "sort": "-updatedAt", "limit": limit, "depth": 0})
+        return data.get("docs", [])
+
     def ai_rules(self) -> list[dict]:
         return self._all("ai-rules")
 

@@ -84,6 +84,15 @@ export function wordDiff(a: string, b: string): DiffOp[] {
 const words = (s: string) => (s.match(/[^\s#>\-]+/g) || []).length
 const count = (bs: Block[], k: Block['kind']) => bs.filter((b) => b.kind === k).length
 
+/** Ритм текста: средняя длина предложения и абзаца в словах */
+function rhythm(bs: Block[]): { sentence: number; paragraph: number } {
+  const paras = bs.filter((b) => b.kind === 'p')
+  const sentences = paras.flatMap((b) => b.text.split(/(?<=[.!?…])\s+/)).filter((x) => x.trim())
+  const total = paras.reduce((s, b) => s + words(b.text), 0)
+  const r = (x: number) => Math.round(x * 10) / 10
+  return { sentence: r(total / Math.max(1, sentences.length)), paragraph: r(total / Math.max(1, paras.length)) }
+}
+
 export type EditStats = {
   wordsBefore: number
   wordsAfter: number
@@ -93,6 +102,8 @@ export type EditStats = {
   paragraphs: [number, number]
   headings: [number, number]
   listItems: [number, number]
+  sentenceWords: [number, number] // средняя длина предложения, слов: было → стало
+  paragraphWords: [number, number] // средняя длина абзаца, слов
   titleChanged: boolean
   excerptChanged: boolean
   textChanged: boolean
@@ -116,6 +127,8 @@ export function editStats(
     paragraphs: [count(before.blocks, 'p'), count(after.blocks, 'p')],
     headings: [count(before.blocks, 'h'), count(after.blocks, 'h')],
     listItems: [count(before.blocks, 'li'), count(after.blocks, 'li')],
+    sentenceWords: [rhythm(before.blocks).sentence, rhythm(after.blocks).sentence],
+    paragraphWords: [rhythm(before.blocks).paragraph, rhythm(after.blocks).paragraph],
     titleChanged: before.title !== after.title,
     excerptChanged: before.excerpt !== after.excerpt,
     textChanged: ops.some((o) => o[0] !== '='),

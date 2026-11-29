@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -49,12 +50,19 @@ ANALYZE_PROMPT = """Версия ИИ (до правки):
   "types": ["…"],          // из: заголовок, анонс, стиль, терминология, грамматика, структура, сокращение, дополнение, факты, тон
   "summary": "…",          // 1–2 предложения по-русски: что в целом сделал редактор
   "changes": [{{"what": "…", "why": "…"}}],  // 1–6 главных изменений по-русски; «why» — вероятная причина
+  "structure": "…",        // по-русски: как редактор перестроил текст — лид, порядок фактов и абзацев, где ссылка
+                           // на источник, что перенёс/объединил/разбил, как закончил статью; «без изменений», если не менял
+  "wording": [{{"ai": "…", "human": "…", "why": "…"}}],  // до 10 замен слов/оборотов: как писал ИИ → как написал
+                           // редактор (на казахском, как в текстах), why — по-русски (канцелярит, калька, повтор, точнее…)
   "rules": [{{"rule": "…", "category": "…", "before": "…", "after": "…"}}]
 }}
+Главная цель — чтобы ИИ писал как живой редактор, а не как машина: смотри на построение текста, порядок подачи,
+ритм предложений, выбор слов и синонимов, кальки с русского/английского, канцелярит, шаблонные обороты ИИ.
 Требования к rules:
 - только ОБОБЩЁННЫЕ правила, которые пригодятся в других статьях (стиль, термины, построение заголовка,
   длина абзацев, порядок подачи, что убирать, как называть компании и т. п.);
 - исправление конкретного факта/цифры в этой статье — НЕ правило (пропусти);
+- category — одно из: структура, порядок, лексика, синонимы, стиль, ритм, заголовок, анонс, терминология, грамматика;
 - правило — одно короткое повелительное предложение по-русски, конкретное и проверяемое
   (плохо: «писать лучше»; хорошо: «В заголовке не начинай с названия издания-источника»);
 - before/after — короткий фрагмент (до 25 слов) на казахском из текстов выше, показывающий правило;
@@ -106,6 +114,10 @@ def analyze_edit(llm: LLM, model: str, edit: dict) -> dict:
         "summary": _clip(str(data.get("summary") or ""), 500),
         "changes": [{"what": _clip(str(c.get("what") or ""), 200), "why": _clip(str(c.get("why") or ""), 200)}
                     for c in (data.get("changes") or []) if isinstance(c, dict)][:6],
+        "structure": _clip(str(data.get("structure") or ""), 600),
+        "wording": [{"ai": _clip(str(w.get("ai") or ""), 120), "human": _clip(str(w.get("human") or ""), 120),
+                     "why": _clip(str(w.get("why") or ""), 120)}
+                    for w in (data.get("wording") or []) if isinstance(w, dict) and w.get("ai") and w.get("human")][:10],
         "rules": rules[:4],
     }
 
@@ -146,6 +158,7 @@ def learn_from_edits(cms: Any, llm: LLM | None, model: str, limit: int = 5, dead
     if not edits:
         return stats
     rules = cms.ai_rules()
+    lexicon = dict(cms.ai_style().get("lexicon") or {})
     for edit in edits:
         if deadline is not None and deadline - time.monotonic() < 40:
             stats["stopped_by_time"] = True
@@ -190,24 +203,172 @@ def learn_from_edits(cms: Any, llm: LLM | None, model: str, limit: int = 5, dead
                     rules.append(doc)
                     stats["rules_new"] += 1
         cms.update_edit(edit["id"], {"analysis": analysis, "analyzedAt": _now().isoformat()})
+        lexicon = update_lexicon(lexicon, substitutions(edit.get("diff") or []), analysis.get("wording") or [])
         stats["analyzed"] += 1
+    if stats["analyzed"]:
+        cms.update_ai_style({"lexicon": lexicon, "lexiconText": lexicon_text(lexicon, 200)})
+        try:
+            stats["style"] = refresh_style(cms, llm, model, stats["analyzed"], rules)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Стиль редакции не обновлён: %s", exc)
     return stats
 
 
 def learned_guide(cms: Any) -> str:
-    """Включённые правила с примерами — добавка к стилевому гайду писателя"""
+    """Портрет стиля, правила, словарь замен и образец — добавка к стилевому гайду писателя"""
     try:
+        style = cms.ai_style()
         rules = [r for r in cms.ai_rules() if r.get("active")]
-    except Exception as exc:  # noqa: BLE001 — без правил писатель всё равно работает
-        log.warning("Правила редакции не загружены: %s", exc)
+    except Exception as exc:  # noqa: BLE001 — без этого писатель всё равно работает
+        log.warning("Стиль редакции не загружен: %s", exc)
         return ""
-    if not rules:
+    if style.get("useInWriter") is False:
         return ""
-    rules.sort(key=lambda r: (bool(r.get("locked")), float(r.get("evidence") or 0)), reverse=True)
-    lines = ["Правила, выведенные из правок нашей редакции (соблюдай обязательно):"]
-    for r in rules[:MAX_RULES_IN_PROMPT]:
-        lines.append(f"- {r.get('rule')}")
-        ex = next((e for e in (r.get("examples") or []) if e.get("before") and e.get("after")), None)
-        if ex:
-            lines.append(f"  было: «{ex['before']}» → стало: «{ex['after']}»")
-    return "\n".join(lines)
+    parts = []
+    if style.get("profile"):
+        parts.append("Портрет стиля нашей редакции — пиши так, чтобы текст был неотличим от текста наших редакторов:\n"
+                     + str(style["profile"]).strip())
+    if rules:
+        rules.sort(key=lambda r: (bool(r.get("locked")), float(r.get("evidence") or 0)), reverse=True)
+        lines = ["Правила, выведенные из правок нашей редакции (соблюдай обязательно):"]
+        for r in rules[:MAX_RULES_IN_PROMPT]:
+            lines.append(f"- {r.get('rule')}")
+            ex = next((e for e in (r.get("examples") or []) if e.get("before") and e.get("after")), None)
+            if ex:
+                lines.append(f"  было: «{ex['before']}» → стало: «{ex['after']}»")
+        parts.append("\n".join(lines))
+    lex = lexicon_text(style.get("lexicon") or {}, 40, min_count=2) or lexicon_text(style.get("lexicon") or {}, 15)
+    if lex:
+        parts.append("Как редакция правит слова ИИ (слева — так не пиши, справа — так пиши; в скобках — сколько раз правили):\n" + lex)
+    if style.get("exemplar"):
+        parts.append("Образец текста нашей редакции — бери из него стиль, построение и ритм, НЕ факты:\n<example>\n"
+                     + str(style["exemplar"]).strip() + "\n</example>")
+    return "\n\n".join(parts)
+
+
+# --- словарь замен, портрет стиля, образец -----------------------------------------------------------
+
+_WORD = re.compile(r"[\wәіңғүұқөһӘІҢҒҮҰҚӨҺ]", re.U)
+PROFILE_EVERY = 3  # обновлять портрет после стольких новых правок
+
+
+def _norm(t: str) -> str:
+    return re.sub(r"\s+", " ", t).strip(" \t\n.,;:!?«»\"'()—-")
+
+
+def substitutions(diff: list) -> list[tuple[str, str]]:
+    """Пары «как было у ИИ → как стало» из пословного diff: соседние удаление+вставка короче 5 слов"""
+    out = []
+    ops = [o for o in diff or [] if isinstance(o, (list, tuple)) and len(o) == 2]
+    for a, b in zip(ops, ops[1:]):
+        if {a[0], b[0]} != {"-", "+"}:
+            continue
+        old, new = (a[1], b[1]) if a[0] == "-" else (b[1], a[1])
+        old, new = _norm(old), _norm(new)
+        if not old or not new or old == new or "\n" in old or "\n" in new:
+            continue
+        if len(old.split()) > 4 or len(new.split()) > 4 or not _WORD.search(old) or not _WORD.search(new):
+            continue
+        out.append((old, new))
+    return out
+
+
+def update_lexicon(lexicon: dict, pairs: list[tuple[str, str]], wording: list[dict]) -> dict:
+    """lexicon: {"было": {"стало": число}} — из механического diff и замен, найденных аналитиком"""
+    lex = {k: dict(v) for k, v in (lexicon or {}).items() if isinstance(v, dict)}
+    seen = set()
+    for old, new in pairs + [(_norm(w["ai"]), _norm(w["human"])) for w in wording or []]:
+        if not old or not new or old == new or (old.lower(), new.lower()) in seen:
+            continue
+        seen.add((old.lower(), new.lower()))  # одна правка — один голос за пару
+        lex.setdefault(old, {})
+        lex[old][new] = int(lex[old].get(new, 0)) + 1
+    # не раздуваем: оставляем 300 самых частых
+    ranked = sorted(lex.items(), key=lambda kv: -sum(kv[1].values()))[:300]
+    return dict(ranked)
+
+
+def lexicon_text(lexicon: dict, limit: int = 60, min_count: int = 1) -> str:
+    rows = []
+    for old, tos in sorted((lexicon or {}).items(), key=lambda kv: -sum(kv[1].values())):
+        new, n = max(tos.items(), key=lambda kv: kv[1])
+        if n >= min_count:
+            rows.append(f"{old} → {new} ({n})")
+        if len(rows) >= limit:
+            break
+    return "\n".join(rows)
+
+
+PROFILE_SYSTEM = """Ты — шеф-редактор казахскоязычного технологического портала TechTalQ. По правкам живых редакторов
+в статьях ИИ составляешь «портрет стиля редакции» — инструкцию для ИИ-писателя, чтобы его тексты были
+неотличимы от текстов наших редакторов. Отвечай ТОЛЬКО валидным JSON."""
+
+PROFILE_PROMPT = """Текущий портрет (может быть пустым):
+<profile>
+{profile}
+</profile>
+
+Включённые правила редакции:
+{rules}
+
+Частые замены слов (ИИ → редакция):
+{lexicon}
+
+Свежие правки (версия ИИ → версия редактора, с разбором):
+{edits}
+
+Обнови портрет: сохрани верное из текущего, добавь новое из правок, убери то, что правки опровергают.
+Пиши по-русски, примеры фраз — на казахском. Конкретно и проверяемо, без общих слов. Разделы:
+1. Структура статьи — из каких частей и в каком порядке редакция строит текст (лид, факты, контекст, источник, концовка).
+2. Порядок подачи — что идёт первым, где ссылка на источник, как вводятся цифры и цитаты.
+3. Ритм — длина предложений и абзацев, как чередуются.
+4. Лексика — какие слова и обороты редакция предпочитает, какие кальки и канцелярит убирает (с примерами «не так → так»).
+5. Чего избегать — шаблоны, по которым текст выдаёт ИИ.
+До 2500 символов. JSON: {{"profile": "…"}}"""
+
+
+def build_profile(llm: LLM, model: str, current: str, rules: list[dict], lexicon: dict, edits: list[dict]) -> str:
+    def edit_block(e: dict) -> str:
+        a = e.get("analysis") or {}
+        return (f"--- Правка #{e.get('id')}\nИИ:\n{_clip(_full(e, 'Before'), 1800)}\n\nРедактор:\n{_clip(_full(e, 'After'), 1800)}\n"
+                f"Разбор: {a.get('summary', '')} Структура: {a.get('structure', '')}")
+    data = complete_json(llm, model=model, system=PROFILE_SYSTEM, max_tokens=3000, temperature=0.3,
+                         prompt=PROFILE_PROMPT.format(
+                             profile=current or "(пусто)",
+                             rules="\n".join(f"- {r.get('rule')}" for r in rules if r.get("active")) or "(нет)",
+                             lexicon=lexicon_text(lexicon, 40) or "(нет)",
+                             edits="\n\n".join(edit_block(e) for e in edits)))
+    profile = str((data or {}).get("profile") or "").strip()
+    if len(profile) < 200:
+        raise LLMError("портрет стиля слишком короткий")
+    return profile[:4000]
+
+
+def pick_exemplar(edits: list[dict]) -> str:
+    """Самая переписанная человеком свежая статья — образец стиля для писателя"""
+    best = max(edits, key=lambda e: float((e.get("stats") or {}).get("changeRatio") or 0), default=None)
+    if not best or float((best.get("stats") or {}).get("changeRatio") or 0) < 0.08:
+        return ""
+    return _clip(f"{best.get('titleAfter') or ''}\n\n{best.get('excerptAfter') or ''}\n\n{best.get('textAfter') or ''}", 2600)
+
+
+def refresh_style(cms: Any, llm: LLM, model: str, new_edits: int, rules: list[dict], force: bool = False) -> dict:
+    """Словарь — каждый раз, портрет — после PROFILE_EVERY новых правок (если не выключено редактором)"""
+    style = cms.ai_style()
+    pending = int(style.get("editsSinceProfile") or 0) + new_edits
+    recent = cms.recent_analyzed_edits(limit=8)
+    upd: dict[str, Any] = {"editsSinceProfile": pending}
+    ex = pick_exemplar(recent)
+    if ex:
+        upd["exemplar"] = ex
+    out = {"pending": pending}
+    if style.get("autoUpdate", True) and recent and (force or pending >= PROFILE_EVERY or not style.get("profile")):
+        try:
+            upd["profile"] = build_profile(llm, model, style.get("profile") or "", rules, style.get("lexicon") or {}, recent[:6])
+            upd["profileUpdatedAt"] = _now().isoformat()
+            upd["editsSinceProfile"] = 0
+            out["profile_updated"] = True
+        except LLMError as exc:
+            log.warning("Портрет стиля не обновлён: %s", exc)
+    cms.update_ai_style(upd)
+    return out
