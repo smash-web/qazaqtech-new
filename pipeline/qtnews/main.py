@@ -214,6 +214,18 @@ def _left(deadline: float | None) -> float:
     return float("inf") if deadline is None else deadline - time.monotonic()
 
 
+HELD_MAX_AGE = timedelta(hours=24)
+
+
+def _fresh_enough(created: str | None, now: datetime | None = None) -> bool:
+    """Отложенная без фото статья ещё актуальна (моложе HELD_MAX_AGE)."""
+    try:
+        ts = datetime.fromisoformat(str(created).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return (now or datetime.now(timezone.utc)) - ts <= HELD_MAX_AGE
+
+
 def backfill_covers(cfg: Config, cms: CMSClient, llm: LLM | None, images: ImageFinder,
                     used: set[str], limit: int = 4, deadline: float | None = None) -> dict:
     """Догоняет статьи без фото: ставит обложку; отложенные из-за фото — публикует."""
@@ -224,7 +236,8 @@ def backfill_covers(cfg: Config, cms: CMSClient, llm: LLM | None, images: ImageF
         if _left(deadline) < cfg.cover_seconds:
             stats["stopped_by_time"] = True
             break
-        held = art.get("status") == "review" and NO_IMAGE_NOTE in (art.get("qaNotes") or "")
+        held = art.get("status") == "review" and NO_IMAGE_NOTE in (art.get("qaNotes") or "") \
+            and _fresh_enough(art.get("createdAt"))  # устаревшие новости не выпускаем — решает редактор
         if art.get("status") != "published" and not held:
             continue  # обычная модерация — решает редактор
         stats["checked"] += 1

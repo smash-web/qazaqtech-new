@@ -171,3 +171,12 @@ def test_sozdik_explain_and_urls():
     assert c["hook"] and c["v"] == 2
     assert slide_urls("https://x.kz", 7, version="v") == ["https://x.kz/ig/sozdik/7/0?v=v", "https://x.kz/ig/sozdik/7/1?v=v"]
     assert caption_for({"term": "neural network", "kk": "нейрондық желі"}, c, "https://x.kz").startswith("IT сөздік")
+
+
+def test_held_article_freshness():
+    from datetime import datetime, timezone
+    from qtnews.main import _fresh_enough
+    now = datetime(2026, 11, 29, 12, tzinfo=timezone.utc)
+    assert _fresh_enough("2026-11-29T01:00:00.000Z", now)
+    assert not _fresh_enough("2026-11-27T10:00:00.000Z", now)
+    assert not _fresh_enough(None, now)
