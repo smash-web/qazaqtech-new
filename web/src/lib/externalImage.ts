@@ -7,6 +7,7 @@ const STEPS = [330, 500, 960, 1280, 1920]
 
 /** Ссылка на миниатюру нужной ширины; для не-Commons или маленьких оригиналов — исходная ссылка */
 export function sizedImage(url: string, want: number, origWidth?: number | null): string {
+  url = url.split('?')[0] // Commons добавляет ?utm_source=… к ссылкам на оригиналы
   const m = url.match(/^(https:\/\/upload\.wikimedia\.org\/wikipedia\/commons)\/(\w\/\w\w)\/([^/?#]+)$/)
   if (!m) return url
   const w = STEPS.find((s) => s >= want) ?? STEPS[STEPS.length - 1]

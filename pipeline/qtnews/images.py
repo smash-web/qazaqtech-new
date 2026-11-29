@@ -141,7 +141,7 @@ class ImageFinder:
                 width=int(info.get("width") or 0), height=int(info.get("height") or 0),
                 mime=info.get("mime", ""), author=author[:120], license=short or usage,
                 categories=_strip(val("Categories"))[:300], description=_strip(val("ImageDescription"))[:300],
-                original_url=info.get("url", ""),
+                original_url=(info.get("url") or "").split("?")[0],
             )
             if c.image_url and acceptable(c, _strip(val("Categories")), _strip(val("Restrictions"))):
                 out.append(c)
@@ -237,6 +237,6 @@ def commons_originals(page_urls: list[str], user_agent: str, timeout: int = 25) 
             title = norm.get(p.get("title", ""), p.get("title", ""))
             pu = titles.get(title) or titles.get(p.get("title", ""))
             if pu and info.get("url"):
-                out[pu] = {"url": info["url"], "width": int(info.get("width") or 0),
+                out[pu] = {"url": info["url"].split("?")[0], "width": int(info.get("width") or 0),
                            "height": int(info.get("height") or 0), "mime": info.get("mime", "")}
     return out
