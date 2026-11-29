@@ -40,6 +40,9 @@ class TelegramError(RuntimeError):
         self.retry_after = retry_after
 
 
+# видео рилса → file_id в Telegram (на время одного запуска функции)
+_VIDEO_IDS: dict[tuple[str, str], str] = {}
+
 class TelegramClient:
     def __init__(self, token: str, user_agent: str, timeout: int = 30):
         self.base = f"{API}/bot{token}"
@@ -60,7 +63,14 @@ class TelegramClient:
         return data["result"]
 
     def send_video_file(self, chat_id: str, video_url: str, **payload: Any) -> dict:
-        """sendVideo загрузкой файла: по ссылке GitHub (редирект на подписанный адрес) Telegram видео не скачивает."""
+        """sendVideo загрузкой файла: по ссылке GitHub (редирект на подписанный адрес) Telegram видео не скачивает.
+        Одно и то же видео качаем один раз: дальше Telegram пересылает его по file_id (экономим трафик хранилища)."""
+        key = (self.base, video_url)
+        if key in _VIDEO_IDS:
+            try:
+                return self._call("sendVideo", chat_id=chat_id, video=_VIDEO_IDS[key], **payload)
+            except TelegramError:
+                _VIDEO_IDS.pop(key, None)  # file_id не подошёл — загрузим файл заново
         try:
             video = requests.get(video_url, timeout=120).content
             fields = {k: (json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list, bool)) else str(v))
@@ -72,6 +82,9 @@ class TelegramClient:
             raise TelegramError(f"Telegram недоступен: {exc}") from exc
         if not data.get("ok"):
             raise TelegramError(str(data.get("description") or "unknown error"), data.get("error_code"))
+        file_id = ((data["result"].get("video") or {}).get("file_id")) if isinstance(data["result"], dict) else None
+        if file_id:
+            _VIDEO_IDS[key] = file_id
         return data["result"]
 
     def get_chat(self, chat_id: str) -> dict:

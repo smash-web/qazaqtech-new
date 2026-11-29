@@ -1,7 +1,7 @@
 """Один рилс: подготовка у конвейера → рендер → релиз GitHub → публикация.
 
 Запускается в GitHub Actions (.github/workflows/reels.yml). Секреты не нужны: конвейеру
-предъявляется OIDC-токен GitHub (audience techtalq-reels), видео кладётся в релиз `reels`
+предъявляется OIDC-токен GitHub (audience techtalq-reels), видео кладётся в Supabase Storage (бакет reels; запасной вариант — релиз `reels`)
 этого же репозитория через встроенный GITHUB_TOKEN.
 """
 from __future__ import annotations
@@ -45,7 +45,47 @@ def call(step: str, body: dict | None = None, timeout: int = 320) -> dict:
     return r.json()
 
 
+STORAGE_FN = "https://yfshgsalmhnqckwexrkk.supabase.co/functions/v1/reel-upload"
+
+
+def upload_storage(path: Path) -> str:
+    """Видео → Supabase Storage (бакет reels): функция проверяет OIDC-токен и даёт одноразовую ссылку загрузки.
+    Прямая ссылка на файл работает и при закрытом репозитории, и её принимает Instagram."""
+    r = requests.post(STORAGE_FN, json={"name": path.name}, timeout=60,
+                      headers={"Authorization": f"Bearer {oidc_token()}"})
+    if r.status_code >= 400:
+        raise RuntimeError(f"reel-upload: HTTP {r.status_code} {r.text[:200]}")
+    info = r.json()
+    with path.open("rb") as f:
+        put = requests.put(info["uploadUrl"], data=f, timeout=600,
+                           headers={"Content-Type": "video/mp4", "x-upsert": "true"})
+    if put.status_code >= 400:
+        raise RuntimeError(f"storage upload: HTTP {put.status_code} {put.text[:200]}")
+    return info["publicUrl"]
+
+
 def upload(path: Path) -> str:
+    """Видео → Supabase Storage; если не вышло — в релиз `reels` репозитория (работает, пока репозиторий открыт)."""
+    try:
+        return upload_storage(path)
+    except Exception as exc:  # noqa: BLE001
+        print(f"⚠️ Supabase Storage: {exc} — кладу в релиз GitHub", flush=True)
+    return upload_github(path)
+
+
+def selftest_upload() -> None:
+    """Проверка хранилища без рендера и публикации: секундный ролик → Supabase → скачать обратно."""
+    out = Path("selftest-upload.mp4")
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=0x0B1430:s=320x568:d=1",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", str(out)], check=True)
+    url = upload_storage(out)
+    back = requests.get(url, timeout=60)
+    print(f"selftest: {url} → HTTP {back.status_code}, {len(back.content)} байт, {back.headers.get('content-type')}", flush=True)
+    if back.status_code != 200 or back.content != out.read_bytes():
+        raise SystemExit("selftest: файл не совпал")
+
+
+def upload_github(path: Path) -> str:
     """Видео → релиз `reels` репозитория; возвращает публичную ссылку на файл."""
     env = {**os.environ}
     if subprocess.run(["gh", "release", "view", RELEASE, "-R", REPO], env=env, capture_output=True).returncode != 0:
@@ -75,6 +115,9 @@ CHAT = os.environ.get("CHAT", "").strip()
 
 
 def main() -> int:
+    if os.environ.get("SELFTEST", "").lower() in ("1", "true", "yes"):
+        selftest_upload()
+        return 0
     if ARTICLE_ID:
         prep = call("reel_prepare", {"force": True, "article_id": ARTICLE_ID, "notes": NOTES})
     else:

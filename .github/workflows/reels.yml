@@ -24,6 +24,10 @@ on:
         description: "Прислать только в этот Telegram-чат (без публикации)"
         type: string
         default: ""
+      selftest:
+        description: "Только проверить загрузку видео в хранилище"
+        type: boolean
+        default: false
 
 permissions:
   contents: write   # загрузить видео в релиз
@@ -56,4 +60,5 @@ jobs:
           ARTICLE_ID: ${{ inputs.article_id }}
           NOTES: ${{ inputs.notes }}
           CHAT: ${{ inputs.chat }}
+          SELFTEST: ${{ inputs.selftest }}
         run: python reels/make_reel.py
