@@ -106,7 +106,10 @@ def preview_carousel(cfg: Any, cms: Any, llm: LLM, payload: dict, tg: Any = None
     from .social import _version
     urls = slide_urls(cfg.site_url, article["slug"], len(slides), _version(article))
     token = (cms.telegram_settings().get("botToken") or "").strip()
-    chats = [c for c in re.split(r"[\s,;]+", cms.reels_settings().get("reviewChatId") or "") if c]
+    chats = [str(payload["chat"])] if payload.get("chat") else \
+        [c for c in re.split(r"[\s,;]+", cms.reels_settings().get("reviewChatId") or "") if c]
+    if payload.get("dry_run"):  # только собрать слайды, без отправки
+        return {"article": article["id"], "slides": slides, "urls": urls}
     if not token or not chats:
         return {"error": "нет бота или получателей", "urls": urls}
     tg = tg or TelegramClient(token, cfg.user_agent, timeout=120)
