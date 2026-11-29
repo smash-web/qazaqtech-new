@@ -38,7 +38,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const { ink, sky } = COVER_THEME
   const total = slides.length + 2
-  const kk = (doc.kk || doc.term).replace(/\s*\(.*?\)\s*$/, '')
+  const kkRaw = (doc.kk || doc.term).replace(/\s*\(.*?\)\s*$/, '')
+  const kk = kkRaw.charAt(0).toLocaleUpperCase('kk-KZ') + kkRaw.slice(1)
   const en = doc.term.replace(/\s*\(.*?\)\s*$/, '')
   const cover = idx === 0
   const last = idx === slides.length + 1
@@ -46,7 +47,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const host = SITE.url.replace(/^https?:\/\//, '')
   const lastLines = ['Күн сайын — бір жаңа IT термин', 'Сақтап қойыңыз', 'Жазылыңыз: @techtalq.kz']
   const allText = `IT СӨЗДІК${kk}${en}${slide?.title || ''}${slide?.text || ''}${lastLines.join('')}${host}Күннің терминіАғылшыншаБүгінгі сөз0123456789/→#`
-  const logoSrc = await brandLogo(SITE.url)
+  const logoSrc = await brandLogo(SITE.url, cover ? 'white' : 'dark') // на синей обложке — белый логотип
   const [black, bold, regular] = await Promise.all([
     loadFont('Inter', 800, allText), loadFont('Inter', 700, allText), loadFont('Inter', 500, allText),
   ])

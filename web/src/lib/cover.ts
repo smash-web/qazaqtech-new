@@ -4,9 +4,9 @@ import { asCategory, asMedia, type ArticleDoc } from './types'
 export const COVER_THEME = { ink: '#081839', sky: '#1881FF', gold: '#FFC72C', paper: '#F5F7FA' } // цвета нового логотипа
 
 /** Новый логотип (белая версия для тёмного фона) как data URL — для сгенерированных картинок (обложки, Instagram) */
-export async function brandLogo(siteUrl: string): Promise<string | null> {
+export async function brandLogo(siteUrl: string, variant: 'dark' | 'white' = 'dark'): Promise<string | null> {
   try {
-    const r = await fetch(`${siteUrl}/brand/logo-dark.png`, { cache: 'force-cache' })
+    const r = await fetch(`${siteUrl}/brand/logo-${variant}.png`, { cache: 'force-cache' })
     if (!r.ok) return null
     return `data:image/png;base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}`
   } catch {

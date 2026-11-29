@@ -19,7 +19,8 @@ log = logging.getLogger(__name__)
 NETWORK = "ig_sozdik"
 
 EXPLAIN_SYSTEM = """Сен — қазақ тіліндегі IT-порталдың редакторысың. Күн сайын Instagram-да «IT сөздік» айдарында бір терминді
-қарапайым тілмен түсіндіресің: техникадан алыс адам да түсінетіндей, бірақ дәл. Ойдан факт қоспа."""
+қарапайым тілмен түсіндіресің: техникадан алыс адам да түсінетіндей, бірақ дәл. Ойдан факт қоспа, асыра айтпа
+(«миллион есе», «секундта» сияқты дәлелсіз сөздер жазба) — тексерілген, жалпыға белгілі нәрселерді ғана айт."""
 
 EXPLAIN_PROMPT = """Термин: {kk} (ағылшынша: {en}).
 {note}
@@ -116,6 +117,7 @@ def post_sozdik(cfg: Any, db: Any, cms: Any, llm: LLM, client: Any = None, now: 
             todo = [t for t in cms.glossary() if not t.get("doNotTranslate") and t.get("kk") and not t.get("sozdikPostedAt")]
     if not todo:
         return {"skip": "no terms"}
+    todo.sort(key=lambda t: int(t["id"]))  # по порядку добавления в глоссарий
     term = todo[0]
     content = term.get("sozdik") if isinstance(term.get("sozdik"), dict) and (term.get("sozdik") or {}).get("slides") else None
     if not content:
@@ -155,6 +157,7 @@ def preview_sozdik(cfg: Any, db: Any, cms: Any, llm: LLM, payload: dict) -> dict
         terms = [t for t in cms.glossary() if str(t["id"]) == str(payload["term_id"])]
     if not terms:
         return {"error": "нет терминов"}
+    terms.sort(key=lambda t: int(t["id"]))
     term = terms[0]
     content = None if payload.get("regenerate") else (term.get("sozdik") if (term.get("sozdik") or {}).get("slides") else None)
     if not content:
