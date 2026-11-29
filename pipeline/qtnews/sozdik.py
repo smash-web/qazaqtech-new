@@ -24,12 +24,17 @@ EXPLAIN_SYSTEM = """Сен — қазақ тіліндегі IT-порталды
 
 EXPLAIN_PROMPT = """Термин: {kk} (ағылшынша: {en}).
 {note}
-3 слайд жаса, әрқайсысы 1–3 қысқа сөйлем (220 таңбадан аспасын):
-1) "title": "Бұл не?" — қарапайым анықтама;
-2) "title": "Қалай жұмыс істейді?" немесе "Қайда кездеседі?" — күнделікті өмірден мысал (смартфон, банк, әлеуметтік желі...);
-3) "title": "Білесіз бе?" — қызық факт немесе есте сақтауға кеңес.
-Сондай-ақ "caption": Instagram жазбасына 2–3 сөйлем (терминді атап, қарапайым түсіндір, соңында сұрақ қой).
-JSON: {{"slides": [{{"title": "...", "text": "..."}}], "caption": "..."}}"""
+Instagram үшін 2 беттік карусель жаз.
+1-бет — ХУК: оқырманды тоқтатып, келесі бетке парақтатуға мәжбүр ететін қысқа, креативті, таңғалдыратын сөйлем
+немесе сұрақ (5–12 сөз). Терминнің өзін хукта атама — ол 2-бетте ашылады. Күнделікті өмірге байланыстыр
+(смартфон, банк, TikTok, такси, сабақ...). Мысалдар: «Телефоныңыз сіздің бетіңізді неге бірден таниды?»,
+«Сіз күн сайын онымен сөйлесесіз, бірақ атын білмейсіз».
+2-бет — түсіндірме:
+- "what": 1–2 сөйлем, қарапайым анықтама (180 таңбадан аспасын);
+- "example": 1 сөйлем, күнделікті өмірден нақты мысал (140 таңбадан аспасын);
+- "fact": 1 қысқа қызық дерек немесе есте сақтауға кеңес (110 таңбадан аспасын).
+"caption": Instagram жазбасына 2–3 сөйлем, соңында оқырманға сұрақ.
+JSON: {{"hook": "...", "what": "...", "example": "...", "fact": "...", "caption": "..."}}"""
 
 NEW_TERMS_PROMPT = """Қазақ тіліндегі IT-порталдың «IT сөздік» айдарына 10 жаңа термин ұсын: кең оқырманға пайдалы, қазір жиі айтылатын
 (ЖИ, киберқауіпсіздік, бағдарламалау, гаджеттер, интернет). Мына терминдер бұрыннан бар, қайталама: {existing}.
@@ -49,16 +54,22 @@ def _llm_json(llm: LLM, model: str, **kw: Any) -> Any:
 
 
 def explain(llm: LLM, model: str, term: dict) -> dict | None:
-    data = _llm_json(llm, model, system=EXPLAIN_SYSTEM, max_tokens=1200, temperature=0.5,
+    data = _llm_json(llm, model, system=EXPLAIN_SYSTEM, max_tokens=1200, temperature=0.8,
                      prompt=EXPLAIN_PROMPT.format(kk=term.get("kk") or term["term"], en=term["term"],
                                                   note=f"Ескертпе: {term['note']}" if term.get("note") else ""))
     if not isinstance(data, dict):
         return None
-    slides = [{"title": str(s.get("title", "")).strip()[:60], "text": str(s.get("text", "")).strip()[:260]}
-              for s in data.get("slides") or [] if isinstance(s, dict) and s.get("title") and s.get("text")]
-    if len(slides) < 2:
+    out = {k: str(data.get(k) or "").strip() for k in ("hook", "what", "example", "fact", "caption")}
+    if not out["hook"] or not out["what"]:
         return None
-    return {"slides": slides[:4], "caption": str(data.get("caption") or "").strip()[:900]}
+    for k, n in (("hook", 110), ("what", 220), ("example", 170), ("fact", 140), ("caption", 900)):
+        out[k] = out[k][:n]
+    out["v"] = 2  # формат: 2 слайда на белом фоне
+    return out
+
+
+def _fresh(content: Any) -> bool:
+    return isinstance(content, dict) and content.get("v") == 2 and bool(content.get("hook"))
 
 
 def add_new_terms(cms: Any, llm: LLM, model: str, existing: list[dict]) -> int:
@@ -82,13 +93,14 @@ def add_new_terms(cms: Any, llm: LLM, model: str, existing: list[dict]) -> int:
 def caption_for(term: dict, content: dict, site_url: str) -> str:
     kk = (term.get("kk") or term["term"]).strip()
     head = f"IT сөздік 📘 {kk} ({term['term']})"
-    body = content.get("caption") or " ".join(s["text"] for s in content["slides"][:1])
+    body = content.get("caption") or content.get("what", "")
     return (f"{head}\n\n{body}\n\nКүн сайын — бір жаңа IT термин. Сақтап қойыңыз да, достарыңызбен бөлісіңіз!\n"
             f"Жаңалықтар: {site_url.replace('https://', '')}\n\n{HASHTAGS}")
 
 
-def slide_urls(site_url: str, term_id: Any, n_content: int, version: str) -> list[str]:
-    return [f"{site_url}/ig/sozdik/{term_id}/{i}?v={version}" for i in range(0, n_content + 2)]
+def slide_urls(site_url: str, term_id: Any, n_content: int = 0, version: str = "") -> list[str]:
+    """2 слайда: 0 — хук, 1 — объяснение."""
+    return [f"{site_url}/ig/sozdik/{term_id}/{i}?v={version}" for i in (0, 1)]
 
 
 def post_sozdik(cfg: Any, db: Any, cms: Any, llm: LLM, client: Any = None, now: datetime | None = None,
@@ -119,14 +131,14 @@ def post_sozdik(cfg: Any, db: Any, cms: Any, llm: LLM, client: Any = None, now: 
         return {"skip": "no terms"}
     todo.sort(key=lambda t: int(t["id"]))  # по порядку добавления в глоссарий
     term = todo[0]
-    content = term.get("sozdik") if isinstance(term.get("sozdik"), dict) and (term.get("sozdik") or {}).get("slides") else None
+    content = term.get("sozdik") if _fresh(term.get("sozdik")) else None
     if not content:
         content = explain(llm, cfg.writer_model, term)
         if not content:
             return {"error": "ИИ не написал объяснение", "term": term["term"]}
         cms._req("PATCH", f"/glossary/{term['id']}", json={"sozdik": content})
     version = now.strftime("%Y%m%d%H%M")
-    urls = slide_urls(cfg.site_url, term["id"], len(content["slides"]), version)
+    urls = slide_urls(cfg.site_url, term["id"], version=version)
     caption = caption_for(term, content, cfg.site_url)
     key = f"g{term['id']}"
     client = client or InstagramClient(cfg.user_agent)
@@ -159,13 +171,13 @@ def preview_sozdik(cfg: Any, db: Any, cms: Any, llm: LLM, payload: dict) -> dict
         return {"error": "нет терминов"}
     terms.sort(key=lambda t: int(t["id"]))
     term = terms[0]
-    content = None if payload.get("regenerate") else (term.get("sozdik") if (term.get("sozdik") or {}).get("slides") else None)
+    content = None if payload.get("regenerate") else (term.get("sozdik") if _fresh(term.get("sozdik")) else None)
     if not content:
         content = explain(llm, cfg.writer_model, term)
         if not content:
             return {"error": "ИИ не написал объяснение"}
         cms._req("PATCH", f"/glossary/{term['id']}", json={"sozdik": content})
-    urls = slide_urls(cfg.site_url, term["id"], len(content["slides"]), datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S"))
+    urls = slide_urls(cfg.site_url, term["id"], version=datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S"))
     caption = caption_for(term, content, cfg.site_url)
     if payload.get("dry_run"):
         return {"term": term["term"], "content": content, "urls": urls}

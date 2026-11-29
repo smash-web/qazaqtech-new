@@ -21,7 +21,7 @@ export const InstagramSettings: GlobalConfig = {
         { name: 'enabled', label: 'Публиковать в Instagram', type: 'checkbox', defaultValue: false },
         {
           name: 'dailySozdik', label: 'IT сөздік: один термин в день автоматически', type: 'checkbox', defaultValue: true,
-          admin: { description: 'Каждый день в 12:43 по Алматы — карусель с объяснением IT-термина из глоссария. Не зависит от кнопок в статьях.' },
+          admin: { description: 'Каждый день в 12:43 по Алматы — 2 слайда: хук и объяснение IT-термина из глоссария. Не зависит от кнопок в статьях.' },
         },
         {
           name: 'format', label: 'Формат поста', type: 'select', defaultValue: 'carousel', required: true,

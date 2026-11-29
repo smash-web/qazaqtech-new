@@ -165,10 +165,9 @@ def test_sozdik_explain_and_urls():
     class L:
         def complete(self, **kw):
             assert "нейрондық желі" in kw["prompt"]
-            return ('{"slides": [{"title": "Бұл не?", "text": "Ми сияқты жұмыс істейтін бағдарлама."},'
-                    '{"title": "Қайда?", "text": "Смартфондағы бет тану."}], "caption": "Нейрондық желі деген не?"}')
+            return ('{"hook": "Телефоныңыз сізді неге бірден таниды?", "what": "Ми сияқты үйренетін бағдарлама.",'
+                    '"example": "Бет тану.", "fact": "Мысалдардан үйренеді.", "caption": "Нейрондық желі деген не?"}')
     c = explain(L(), "m", {"term": "neural network", "kk": "нейрондық желі"})
-    assert len(c["slides"]) == 2 and c["caption"]
-    assert slide_urls("https://x.kz", 7, 2, "v")[0] == "https://x.kz/ig/sozdik/7/0?v=v"
-    assert len(slide_urls("https://x.kz", 7, 2, "v")) == 4
+    assert c["hook"] and c["v"] == 2
+    assert slide_urls("https://x.kz", 7, version="v") == ["https://x.kz/ig/sozdik/7/0?v=v", "https://x.kz/ig/sozdik/7/1?v=v"]
     assert caption_for({"term": "neural network", "kk": "нейрондық желі"}, c, "https://x.kz").startswith("IT сөздік")
