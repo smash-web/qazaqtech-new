@@ -29,5 +29,5 @@ export type PageDoc = {
 }
 export type SiteSettingsDoc = {
   about?: string | null; email?: string | null; adsEmail?: string | null
-  social?: Partial<Record<'telegram' | 'instagram' | 'youtube' | 'facebook' | 'x' | 'threads', string | null>> | null
+  social?: Partial<Record<'telegram' | 'instagram' | 'tiktok' | 'youtube' | 'facebook' | 'x' | 'threads', string | null>> | null
 }

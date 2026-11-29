@@ -34,6 +34,7 @@ export const SiteSettings: GlobalConfig = {
           fields: [
             { name: 'telegram', label: 'Telegram', type: 'text', admin: { placeholder: 'https://t.me/...' } },
             { name: 'instagram', label: 'Instagram', type: 'text' },
+            { name: 'tiktok', label: 'TikTok', type: 'text' },
             { name: 'youtube', label: 'YouTube', type: 'text' },
           ],
         },

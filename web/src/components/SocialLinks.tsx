@@ -1,7 +1,7 @@
 import type { SiteSettingsDoc } from '@/lib/types'
 
 const LABELS: Record<string, string> = {
-  telegram: 'Telegram', instagram: 'Instagram', youtube: 'YouTube', facebook: 'Facebook', x: 'X', threads: 'Threads',
+  telegram: 'Telegram', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', x: 'X', threads: 'Threads',
 }
 
 /** Ссылки на соцсети из «Настроек сайта»; пустые не выводятся */
