@@ -691,6 +691,20 @@ def prepare_reel(cfg: Config, db: Database, cms: CMSClient, llm: LLM | None, ele
 
 
 # --- публикация ------------------------------------------------------------------------------------
+def _ig_slot_open(cfg: Config, db: Database, s: dict, now: datetime | None = None) -> bool:
+    """Автопубликация рилса в Instagram: только вечерний рилс (с instagramFromHour по местному времени)
+    и не больше instagramPerDay рилсов за сутки. Остальное редакторы отправляют сами из админки."""
+    if not s.get("publishInstagram"):
+        return False
+    from zoneinfo import ZoneInfo
+    now = now or datetime.now(timezone.utc)
+    local = now.astimezone(ZoneInfo(cfg.timezone))
+    if local.hour < int(s.get("instagramFromHour") or 0):
+        return False
+    start = local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc).isoformat()
+    return db.social_count_since("reel_instagram", start) < int(s.get("instagramPerDay") or 1)
+
+
 def _ig_reel(cfg: Config, s: dict, article: dict, video_url: str, client: InstagramClient | None) -> str:
     token, ig_id = s.get("accessToken") or "", s.get("igUserId") or ""
     if not token or not ig_id:
@@ -837,7 +851,7 @@ def publish_reel(cfg: Config, db: Database, cms: CMSClient, payload: dict, ig: I
         db.social_save(aid, REEL, "posted", media_id=video_url)
     result: dict[str, Any] = {"article": aid, "video": video_url}
     errors: list[str] = []
-    targets = [("instagram", s.get("publishInstagram", True), lambda: _ig_reel(cfg, cms.instagram_settings(), article, video_url, ig)),
+    targets = [("instagram", _ig_slot_open(cfg, db, s), lambda: _ig_reel(cfg, cms.instagram_settings(), article, video_url, ig)),
                ("telegram", s.get("publishTelegram", True), lambda: _tg_reel(cfg, cms.telegram_settings(), article, video_url, tg)),
                ("tiktok", s.get("publishTikTok", False), lambda: _tt_reel(cfg, cms.tiktok_settings(), article, video_url)),
                ("review", bool((s.get("reviewChatId") or "").strip()),

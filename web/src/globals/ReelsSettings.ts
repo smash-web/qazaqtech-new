@@ -80,6 +80,14 @@ export const ReelsSettings: GlobalConfig = {
       type: 'row',
       fields: [
         { name: 'publishInstagram', label: 'Публиковать в Instagram Reels', type: 'checkbox', defaultValue: true },
+        {
+          name: 'instagramFromHour', label: 'Instagram: с какого часа', type: 'number', defaultValue: 18, min: 0, max: 23,
+          admin: { description: 'Автоматически в Instagram уходит только рилс, собранный после этого часа (Алматы)' },
+        },
+        {
+          name: 'instagramPerDay', label: 'Instagram: рилсов в день', type: 'number', defaultValue: 1, min: 0, max: 5,
+          admin: { description: 'Остальные рилсы — только Telegram/TikTok и на проверку' },
+        },
         { name: 'publishTelegram', label: 'Публиковать в Telegram', type: 'checkbox', defaultValue: true },
         { name: 'publishTikTok', label: 'Черновиком в TikTok', type: 'checkbox', defaultValue: false },
       ],

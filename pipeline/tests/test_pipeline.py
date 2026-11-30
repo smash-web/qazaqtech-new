@@ -608,3 +608,22 @@ def test_safe_links_drops_foreign_links():
     out = safe_links(md, mats)
     assert "[The Verge](https://theverge.com/a/b)" in out and "[бізде](https://techtalq.kz/x)" in out
     assert "evil.example" not in out and "Жүктеу" in out
+
+
+def test_instagram_reel_evening_slot():
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from qtnews.reels import _ig_slot_open
+
+    class DB:
+        def __init__(self, n): self.n = n
+        def social_count_since(self, network, since): return self.n
+
+    cfg = SimpleNamespace(timezone="Asia/Almaty")
+    s = {"publishInstagram": True, "instagramFromHour": 18, "instagramPerDay": 1}
+    morning = datetime(2026, 11, 30, 5, 20, tzinfo=timezone.utc)   # 10:20 Алматы
+    evening = datetime(2026, 11, 30, 15, 20, tzinfo=timezone.utc)  # 20:20 Алматы
+    assert not _ig_slot_open(cfg, DB(0), s, morning)
+    assert _ig_slot_open(cfg, DB(0), s, evening)
+    assert not _ig_slot_open(cfg, DB(1), s, evening)  # уже был сегодня
+    assert not _ig_slot_open(cfg, DB(0), {**s, "publishInstagram": False}, evening)
