@@ -7,6 +7,8 @@
 from __future__ import annotations
 
 import base64
+import re
+import time
 import json
 import os
 import subprocess
@@ -85,6 +87,47 @@ def selftest_upload() -> None:
         raise SystemExit("selftest: файл не совпал")
 
 
+# Wikimedia требует осмысленный User-Agent с контактом; с общих IP GitHub Actions часто отвечает 429
+UA = "TechTalQReels/1.0 (https://techtalq.kz; news reels renderer)"
+
+
+def photo_candidates(url: str) -> list[str]:
+    """Миниатюра Commons → та же в другом стандартном размере → оригинал; прочие ссылки как есть"""
+    m = re.match(r"^(https://upload\.wikimedia\.org/wikipedia/commons)/thumb/(\w/\w\w)/([^/]+)/(\d+)px-[^/]+$", url)
+    if not m:
+        return [url]
+    base, d, name, _w = m.groups()
+    thumb = lambda w: f"{base}/thumb/{d}/{name}/{w}px-{name}" + (".png" if name.lower().endswith(".svg") else "")
+    return list(dict.fromkeys([url, thumb(960), thumb(1920), f"{base}/{d}/{name}"]))
+
+
+def fetch_photo(url: str, tries: int = 3) -> requests.Response:
+    """Фото статьи: при 429/5xx ждём (Retry-After, до 60 с) и пробуем другие размеры"""
+    last = None
+    for cand in photo_candidates(url):
+        for attempt in range(tries):
+            try:
+                r = requests.get(cand, timeout=60, headers={"User-Agent": UA})
+            except requests.RequestException as exc:
+                last = exc
+                time.sleep(5 * (attempt + 1))
+                continue
+            if r.status_code == 200 and r.content:
+                if cand != url:
+                    print(f"Фото взято по запасной ссылке: {cand}", flush=True)
+                return r
+            last = RuntimeError(f"HTTP {r.status_code} для {cand}")
+            if r.status_code not in (429, 500, 502, 503, 504):
+                break  # 404 и т. п. — сразу к следующему варианту
+            try:
+                wait = min(60, int(r.headers.get("Retry-After", "")))
+            except ValueError:
+                wait = 10 * (attempt + 1)
+            print(f"Фото: {r.status_code}, жду {wait} с", flush=True)
+            time.sleep(wait)
+    raise RuntimeError(f"фото не скачалось: {last}")
+
+
 def upload_github(path: Path) -> str:
     """Видео → релиз `reels` репозитория; возвращает публичную ссылку на файл."""
     env = {**os.environ}
@@ -136,15 +179,14 @@ def main() -> int:
         audio = work / "voice.mp3"
         audio.write_bytes(base64.b64decode(job["audio_base64"]))
         photo = work / "photo.jpg"
-        resp = requests.get(job["photo_url"], timeout=60, headers={"User-Agent": "TechTalqReels/1.0"})
-        resp.raise_for_status()
+        resp = fetch_photo(job["photo_url"])
         photo.write_bytes(resp.content)
         if resp.headers.get("content-type", "").endswith("webp"):
             photo = photo.rename(work / "photo.webp")
         clips, credits, own = [], [], []
         for i, c in enumerate(job.get("broll") or []):
             try:
-                v = requests.get(c["url"], timeout=120, headers={"User-Agent": "TechTalqReels/1.0"})
+                v = requests.get(c["url"], timeout=120, headers={"User-Agent": UA})
                 v.raise_for_status()
                 path = work / f"broll{i}.mp4"
                 path.write_bytes(v.content)
