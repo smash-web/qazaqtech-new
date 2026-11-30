@@ -28,6 +28,10 @@ on:
         description: "Только проверить загрузку видео в хранилище"
         type: boolean
         default: false
+      probe:
+        description: "Диагностика: ссылки на видео через пробел — вывести параметры (ffprobe) в аннотации"
+        type: string
+        default: ""
 
 permissions:
   contents: write   # загрузить видео в релиз
@@ -61,4 +65,5 @@ jobs:
           NOTES: ${{ inputs.notes }}
           CHAT: ${{ inputs.chat }}
           SELFTEST: ${{ inputs.selftest }}
+          PROBE: ${{ inputs.probe }}
         run: python reels/make_reel.py

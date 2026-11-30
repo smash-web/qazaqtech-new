@@ -157,7 +157,35 @@ NOTES = os.environ.get("NOTES", "").strip()
 CHAT = os.environ.get("CHAT", "").strip()
 
 
+def probe_videos(urls: list[str]) -> None:
+    """Диагностика Instagram: параметры видео → аннотации запуска (видны через API без входа)"""
+    import struct
+    for url in urls:
+        name = url.rsplit("/", 1)[-1][:40]
+        data = requests.get(url, timeout=120).content
+        Path("probe.mp4").write_bytes(data)
+        info = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
+                               "format=duration,bit_rate:stream=codec_name,profile,level,width,height,avg_frame_rate,"
+                               "pix_fmt,sample_rate,channels,bit_rate,color_space,field_order,has_b_frames,refs",
+                               "-of", "compact", "probe.mp4"], capture_output=True, text=True).stdout.replace("\n", " ; ")
+        boxes, i = [], 0
+        while i + 8 <= len(data) and len(boxes) < 8:
+            size, typ = struct.unpack(">I4s", data[i:i + 8])
+            if size == 1:
+                size = struct.unpack(">Q", data[i + 8:i + 16])[0]
+            boxes.append(typ.decode("latin1"))
+            if size <= 0:
+                break
+            i += size
+        gop = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-skip_frame", "nokey", "-show_entries",
+                              "frame=pts_time", "-of", "csv=p=0", "probe.mp4"], capture_output=True, text=True).stdout.split()
+        print(f"::notice title={name}::{len(data)} bytes; boxes={'/'.join(boxes)}; keyframes={len(gop)} first={gop[:4]}; {info}", flush=True)
+
+
 def main() -> int:
+    if os.environ.get("PROBE", "").strip():
+        probe_videos(os.environ["PROBE"].split())
+        return 0
     if os.environ.get("SELFTEST", "").lower() in ("1", "true", "yes"):
         selftest_upload()
         return 0
