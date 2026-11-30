@@ -220,6 +220,13 @@ def main() -> int:
         print("ПРЕДПРОСМОТР:", url)
         return 0
     body = {"article_id": aid, "video_url": url, "teaser": job.get("teaser")}
+    if "supabase.co" in url:
+        # Диагностика: с 30.11 Instagram не публикует рилсы по ссылке Supabase (2207085), а по ссылке GitHub
+        # публиковал. Пока репозиторий открыт — кладём копию в релиз и отдаём её Instagram.
+        try:
+            body["ig_video_url"] = upload_github(out)
+        except Exception as exc:  # noqa: BLE001
+            print(f"⚠️ копия для Instagram в GitHub не загрузилась: {exc}", flush=True)
     if CHAT:  # ручной рилс — только превью одному получателю
         body.update(review_only=True, chat=CHAT)
     res = call("reel_publish", body, timeout=320)

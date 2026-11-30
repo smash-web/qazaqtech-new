@@ -869,7 +869,8 @@ def publish_reel(cfg: Config, db: Database, cms: CMSClient, payload: dict, ig: I
         db.social_save(aid, REEL, "posted", media_id=video_url)
     result: dict[str, Any] = {"article": aid, "video": video_url}
     errors: list[str] = []
-    targets = [("instagram", _ig_slot_open(cfg, db, s), lambda: _ig_reel(cfg, cms.instagram_settings(), article, video_url, ig)),
+    ig_url = str(payload.get("ig_video_url") or video_url)  # копия на GitHub для Instagram (диагностика 2207085)
+    targets = [("instagram", _ig_slot_open(cfg, db, s), lambda: _ig_reel(cfg, cms.instagram_settings(), article, ig_url, ig)),
                ("telegram", s.get("publishTelegram", True), lambda: _tg_reel(cfg, cms.telegram_settings(), article, video_url, tg)),
                ("tiktok", s.get("publishTikTok", False), lambda: _tt_reel(cfg, cms.tiktok_settings(), article, video_url)),
                ("review", bool((s.get("reviewChatId") or "").strip()),
