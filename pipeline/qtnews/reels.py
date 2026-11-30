@@ -719,7 +719,15 @@ def _ig_reel(cfg: Config, s: dict, article: dict, video_url: str, client: Instag
             raise
         container = client._call("POST", f"{ig_id}/media", token, **params)["id"]
     client.wait_ready(str(container), token, timeout=200, pause=6)
-    media_id = client.publish(ig_id, token, str(container))
+    try:
+        media_id = client.publish(ig_id, token, str(container))
+    except InstagramError as exc:
+        # Meta иногда не публикует рилс с необязательными параметрами (общая ошибка 2207085) —
+        # новый контейнер только с видео и подписью (пометка об ИИ остаётся в тексте подписи)
+        log.warning("Instagram рилс: %s — пробую контейнер без доп. параметров", exc)
+        plain = client._call("POST", f"{ig_id}/media", token, media_type="REELS", video_url=video_url, caption=caption)["id"]
+        client.wait_ready(str(plain), token, timeout=200, pause=6)
+        media_id = client.publish(ig_id, token, str(plain), tries=2)
     return client.permalink(media_id, token) or media_id
 
 
