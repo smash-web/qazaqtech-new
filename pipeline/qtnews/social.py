@@ -66,7 +66,9 @@ class InstagramClient:
         if resp.status_code >= 400 or "error" in data:
             err = data.get("error") or {}
             msg = err.get("error_user_msg") or err.get("message") or resp.text[:300]
-            raise InstagramError(str(msg), err.get("code"))
+            # код/подкод Meta — по ним видна настоящая причина, когда текст общий («внутренняя ошибка»)
+            detail = ", ".join(f"{k}={err[k]}" for k in ("code", "error_subcode", "error_user_title", "fbtrace_id") if err.get(k))
+            raise InstagramError(f"{msg} [{detail}]" if detail else str(msg), err.get("code"))
         return data
 
     def create_image(self, ig_id: str, token: str, image_url: str, caption: str) -> str:
