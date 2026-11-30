@@ -184,7 +184,14 @@ def probe_videos(urls: list[str]) -> None:
 
 def main() -> int:
     if os.environ.get("PROBE", "").strip():
-        probe_videos(os.environ["PROBE"].split())
+        urls = os.environ["PROBE"].split()
+        if urls[0] == "mirror":  # диагностика: скопировать видео из хранилища в релиз GitHub
+            for url in urls[1:]:
+                p = Path(url.rsplit("/", 1)[-1])
+                p.write_bytes(requests.get(url, timeout=120).content)
+                print(f"::notice title=mirror::{upload_github(p)}", flush=True)
+            return 0
+        probe_videos(urls)
         return 0
     if os.environ.get("SELFTEST", "").lower() in ("1", "true", "yes"):
         selftest_upload()
