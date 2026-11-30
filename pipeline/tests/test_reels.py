@@ -170,7 +170,7 @@ def test_publish_to_instagram_and_telegram(db, monkeypatch):
     cms, ig, tg = FakeCMS(settings(), [art(1)]), FakeIG(), FakeTG()
     r = publish_reel(Config(), db, cms, {"article_id": 1, "video_url": "https://github.com/x/r.mp4"}, ig, tg, now=NOW)
     assert r["instagram"] == "https://instagram.com/reel/x" and r["telegram"] == "https://t.me/techtalq/7"
-    assert ig.calls[0][0] == "upload" and ig.calls[0][1]["media_type"] == "REELS" and ig.calls[0][1]["bytes"] == 3
+    assert ig.calls[0][1]["media_type"] == "REELS" and ig.calls[0][1]["video_url"].endswith("r.mp4")
     assert tg.calls[0][0] == "sendVideo"
     assert db.social_get(1, REEL)["status"] == "posted" and cms.settings["lastError"] == ""
 
@@ -353,3 +353,29 @@ def test_review_reel_sends_to_every_chat():
     tg = TG()
     out = _review_reel(Cfg(), {"_botToken": "t", "reviewChatId": "111, 222"}, {"title": "T", "slug": "s"}, "v.mp4", "", tg)
     assert tg.to == ["111", "222"] and out == "111:5,222:5"
+
+
+def test_instagram_reel_falls_back_to_video_carousel():
+    from types import SimpleNamespace
+    from qtnews.reels import _ig_reel
+    from qtnews.social import InstagramError
+
+    class IG(FakeIG):
+        def publish(self, ig_id, token, container, tries=3):
+            if container == "reel":
+                raise InstagramError("Generic internal error [code=-1, error_subcode=2207085]")
+            return "m2"
+
+        def _call(self, method, path, token, **params):
+            self.calls.append((path, params))
+            kind = params.get("media_type") or "image"
+            return {"id": {"REELS": "reel", "VIDEO": "v", "image": "img", "CAROUSEL": "car"}[kind]}
+
+    ig = IG()
+    cfg = SimpleNamespace(site_url="https://techtalq.kz", user_agent="ua")
+    url = _ig_reel(cfg, {"accessToken": "t", "igUserId": "1"}, {"slug": "abc", "title": "T"}, "https://x/v.mp4", ig)
+    assert url == "https://instagram.com/reel/x"
+    kinds = [p.get("media_type") for _, p in ig.calls]
+    assert kinds[:2] == ["REELS", "VIDEO"] and "CAROUSEL" in kinds
+    car = next(p for _, p in ig.calls if p.get("media_type") == "CAROUSEL")
+    assert car["children"] == "v,img"
