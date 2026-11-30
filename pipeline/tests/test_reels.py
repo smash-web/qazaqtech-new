@@ -145,7 +145,7 @@ class FakeIG:
     def wait_ready(self, *a, **k):
         pass
 
-    def publish(self, ig_id, token, container):
+    def publish(self, ig_id, token, container, tries=3):
         return "m1"
 
     def permalink(self, media_id, token):
