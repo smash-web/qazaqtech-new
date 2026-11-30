@@ -180,3 +180,23 @@ def test_held_article_freshness():
     assert _fresh_enough("2026-11-29T01:00:00.000Z", now)
     assert not _fresh_enough("2026-11-27T10:00:00.000Z", now)
     assert not _fresh_enough(None, now)
+
+
+def test_instagram_publish_recovers_when_meta_errors_but_posts():
+    from qtnews.social import InstagramClient, InstagramError
+    calls = []
+
+    class C(InstagramClient):
+        def _call(self, method, path, token, **params):
+            calls.append((method, path))
+            if path.endswith("media_publish"):
+                raise InstagramError("Произошла внутренняя ошибка сервера")
+            if path == "c1":
+                return {"status_code": "PUBLISHED"}
+            if path.endswith("/media"):
+                return {"data": [{"id": "m42"}]}
+            return {}
+
+    c = C("ua")
+    assert c.publish("ig", "t", "c1", pause=0) == "m42"
+    assert sum(1 for m, p in calls if p.endswith("media_publish")) == 1  # второй раз не публикуем

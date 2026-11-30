@@ -111,8 +111,28 @@ class InstagramClient:
                 raise InstagramError("Instagram слишком долго обрабатывает картинку")
             time.sleep(pause)
 
-    def publish(self, ig_id: str, token: str, container_id: str) -> str:
-        return str(self._call("POST", f"{ig_id}/media_publish", token, creation_id=container_id)["id"])
+    def publish(self, ig_id: str, token: str, container_id: str, tries: int = 3, pause: float = 20) -> str:
+        """media_publish. Meta иногда отвечает «внутренняя ошибка», хотя пост уже вышел (или выйдет через минуту):
+        после ошибки смотрим статус контейнера — PUBLISHED значит пост есть, не публикуем второй раз."""
+        last: InstagramError | None = None
+        for attempt in range(tries):
+            try:
+                return str(self._call("POST", f"{ig_id}/media_publish", token, creation_id=container_id)["id"])
+            except InstagramError as exc:
+                last = exc
+                log.warning("Instagram media_publish (попытка %s): %s", attempt + 1, exc)
+            time.sleep(pause)
+            try:
+                status = self._call("GET", container_id, token, fields="status_code").get("status_code")
+            except InstagramError:
+                status = None
+            if status == "PUBLISHED":
+                media = self._call("GET", f"{ig_id}/media", token, fields="id", limit=1).get("data") or []
+                if media:
+                    return str(media[0]["id"])
+            elif status in ("ERROR", "EXPIRED"):
+                break
+        raise last or InstagramError("Instagram не опубликовал пост")
 
     def permalink(self, media_id: str, token: str) -> str | None:
         try:
