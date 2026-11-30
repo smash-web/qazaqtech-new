@@ -355,27 +355,18 @@ def test_review_reel_sends_to_every_chat():
     assert tg.to == ["111", "222"] and out == "111:5,222:5"
 
 
-def test_instagram_reel_falls_back_to_video_carousel():
+def test_instagram_reel_failure_does_not_post_carousel():
+    import pytest
     from types import SimpleNamespace
     from qtnews.reels import _ig_reel
     from qtnews.social import InstagramError
 
     class IG(FakeIG):
         def publish(self, ig_id, token, container, tries=3):
-            if container == "reel":
-                raise InstagramError("Generic internal error [code=-1, error_subcode=2207085]")
-            return "m2"
-
-        def _call(self, method, path, token, **params):
-            self.calls.append((path, params))
-            kind = params.get("media_type") or "image"
-            return {"id": {"REELS": "reel", "VIDEO": "v", "image": "img", "CAROUSEL": "car"}[kind]}
+            raise InstagramError("Generic internal error [code=-1, error_subcode=2207085]")
 
     ig = IG()
     cfg = SimpleNamespace(site_url="https://techtalq.kz", user_agent="ua")
-    url = _ig_reel(cfg, {"accessToken": "t", "igUserId": "1"}, {"slug": "abc", "title": "T"}, "https://x/v.mp4", ig)
-    assert url == "https://instagram.com/reel/x"
-    kinds = [p.get("media_type") for _, p in ig.calls]
-    assert kinds[:2] == ["REELS", "VIDEO"] and "CAROUSEL" in kinds
-    car = next(p for _, p in ig.calls if p.get("media_type") == "CAROUSEL")
-    assert car["children"] == "v,img"
+    with pytest.raises(InstagramError):
+        _ig_reel(cfg, {"accessToken": "t", "igUserId": "1"}, {"slug": "abc", "title": "T"}, "https://x/v.mp4", ig)
+    assert all(p.get("media_type") not in ("VIDEO", "CAROUSEL") for _, p in ig.calls)
