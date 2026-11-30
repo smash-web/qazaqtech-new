@@ -711,6 +711,16 @@ def _ig_reel(cfg: Config, s: dict, article: dict, video_url: str, client: Instag
         raise InstagramError("Instagram не подключён")
     client = client or InstagramClient(cfg.user_agent, timeout=60)
     caption = build_caption(article, cfg.site_url, s.get("hashtags") or "")
+    # 1) загрузка файлом: с 30.11 рилсы по ссылке из Supabase Instagram обрабатывает, но не публикует (2207085)
+    try:
+        video = requests.get(video_url, timeout=120).content
+        container = client.create_reel_upload(ig_id, token, video, caption, share_to_feed="true")
+        client.wait_ready(container, token, timeout=240, pause=6)
+        media_id = client.publish(ig_id, token, container)
+        return client.permalink(media_id, token) or media_id
+    except (InstagramError, requests.RequestException) as exc:
+        log.warning("Instagram рилс файлом: %s — пробую по ссылке", exc)
+    # 2) по ссылке, как раньше
     params: dict[str, Any] = {"media_type": "REELS", "video_url": video_url, "caption": caption, "share_to_feed": "true"}
     try:
         container = client._call("POST", f"{ig_id}/media", token, is_ai_generated="true", **params)["id"]

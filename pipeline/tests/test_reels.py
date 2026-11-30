@@ -138,6 +138,10 @@ class FakeIG:
         self.calls.append((path, params))
         return {"id": "c1"}
 
+    def create_reel_upload(self, ig_id, token, video, caption, **extra):
+        self.calls.append(("upload", {"media_type": "REELS", "bytes": len(video), "caption": caption, **extra}))
+        return "c1"
+
     def wait_ready(self, *a, **k):
         pass
 
@@ -160,11 +164,13 @@ class FakeTG:
         return self._call("sendVideo", chat_id=chat_id, video=video_url, **payload)
 
 
-def test_publish_to_instagram_and_telegram(db):
+def test_publish_to_instagram_and_telegram(db, monkeypatch):
+    import qtnews.reels as reels_mod
+    monkeypatch.setattr(reels_mod.requests, "get", lambda url, timeout=0: type("R", (), {"content": b"mp4"})())
     cms, ig, tg = FakeCMS(settings(), [art(1)]), FakeIG(), FakeTG()
     r = publish_reel(Config(), db, cms, {"article_id": 1, "video_url": "https://github.com/x/r.mp4"}, ig, tg, now=NOW)
     assert r["instagram"] == "https://instagram.com/reel/x" and r["telegram"] == "https://t.me/techtalq/7"
-    assert ig.calls[0][1]["media_type"] == "REELS" and ig.calls[0][1]["video_url"].endswith("r.mp4")
+    assert ig.calls[0][0] == "upload" and ig.calls[0][1]["media_type"] == "REELS" and ig.calls[0][1]["bytes"] == 3
     assert tg.calls[0][0] == "sendVideo"
     assert db.social_get(1, REEL)["status"] == "posted" and cms.settings["lastError"] == ""
 

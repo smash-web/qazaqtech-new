@@ -113,6 +113,25 @@ class InstagramClient:
                 raise InstagramError("Instagram слишком долго обрабатывает картинку")
             time.sleep(pause)
 
+    def create_reel_upload(self, ig_id: str, token: str, video: bytes, caption: str, **extra: Any) -> str:
+        """Рилс загрузкой файла (resumable upload): Instagram получает байты от нас, а не скачивает по ссылке.
+        Контейнер → POST байтов на rupload.facebook.com → дальше как обычно (wait_ready, publish)."""
+        data = self._call("POST", f"{ig_id}/media", token, media_type="REELS", upload_type="resumable",
+                          caption=caption, **extra)
+        container = str(data["id"])
+        version = GRAPH.rstrip("/").rsplit("/", 1)[-1]
+        resp = self.session.post(f"https://rupload.facebook.com/ig-api-upload/{version}/{container}", data=video,
+                                 timeout=max(self.timeout, 300),
+                                 headers={"Authorization": f"OAuth {token}", "offset": "0", "file_size": str(len(video))})
+        try:
+            body = resp.json()
+        except ValueError:
+            body = {}
+        if resp.status_code >= 400 or not body.get("success", resp.ok):
+            err = body.get("debug_info") or body.get("error") or resp.text[:300]
+            raise InstagramError(f"загрузка видео в Instagram не удалась: {err}")
+        return container
+
     def publish(self, ig_id: str, token: str, container_id: str, tries: int = 3, pause: float = 20) -> str:
         """media_publish. Meta иногда отвечает «внутренняя ошибка», хотя пост уже вышел (или выйдет через минуту):
         после ошибки смотрим статус контейнера — PUBLISHED значит пост есть, не публикуем второй раз."""
