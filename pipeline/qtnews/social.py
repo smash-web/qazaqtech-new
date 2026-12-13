@@ -17,7 +17,7 @@ from typing import Any
 import requests
 
 from .carousel import ensure_slides, slide_urls
-from .cms import CMSClient
+from .cms import CMSClient, CMSError
 from .config import Config
 from .db import Database
 
@@ -277,7 +277,15 @@ def post_to_instagram(cfg: Config, db: Database, cms: CMSClient, client: Instagr
             caption = build_caption(article, cfg.site_url, s.get("hashtags") or "")
             container = None
             if (s.get("format") or "single") == "carousel" and llm is not None:
-                slides = ensure_slides(cms, llm, cfg.writer_model, article)
+                try:
+                    slides = ensure_slides(cms, llm, cfg.writer_model, article)
+                except CMSError as exc:
+                    if "423" not in str(exc):
+                        raise
+                    # статья открыта у редактора (заблокирована) — слайды не сохранить; попробуем в следующий запуск
+                    log.info("Instagram: статья %s сейчас редактируется — пропускаю", article.get("id"))
+                    stats["skipped_locked"] = article.get("id")
+                    continue
                 if slides:
                     container = client.create_carousel(
                         ig_id, token, slide_urls(cfg.site_url, article["slug"], len(slides), _version(article)),

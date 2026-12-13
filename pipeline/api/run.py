@@ -94,7 +94,8 @@ class handler(BaseHTTPRequestHandler):  # noqa: N801 — имя требует V
                 result["collect"] = collect(cfg, db, cms, fetcher)
             if step in ("both", "process"):
                 result["process"] = process(cfg, db, cms, llm, fetcher, make_images(cfg), deadline=deadline)
-            if step in ("both", "learn"):
+            if step in ("both", "learn", "process"):
+                # «process» — регулярный запуск по расписанию: разбираем правки, если осталось время
                 # разбор свежих правок редакции → правила для ИИ-писателя (дёшево: только если есть новые правки)
                 try:
                     result["learn"] = learn_from_edits(cms, llm, cfg.writer_model,

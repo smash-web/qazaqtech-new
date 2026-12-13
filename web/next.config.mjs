@@ -6,6 +6,10 @@ const nextConfig = {
   images: { formats: ['image/avif', 'image/webp'] },
   // Базовые заголовки безопасности: сайт нельзя встроить в чужую страницу (clickjacking),
   // браузер не угадывает тип файлов, лишние API браузера отключены.
+  // браузеры и поисковики по старинке запрашивают /favicon.ico — отдаём значок сайта
+  async redirects() {
+    return [{ source: '/favicon.ico', destination: '/icon.png', permanent: true }]
+  },
   async headers() {
     return [
       {

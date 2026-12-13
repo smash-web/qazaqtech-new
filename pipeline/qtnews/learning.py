@@ -208,6 +208,11 @@ def learn_from_edits(cms: Any, llm: LLM | None, model: str, limit: int = 5, dead
     if stats["analyzed"]:
         cms.update_ai_style({"lexicon": lexicon, "lexiconText": lexicon_text(lexicon, 200)})
         try:
+            if deadline is not None and deadline - time.monotonic() < 60:
+                # портрет — долгий запрос к ИИ; не успеваем — обновим в следующий запуск (счётчик правок копится)
+                style = cms.ai_style()
+                cms.update_ai_style({"editsSinceProfile": int(style.get("editsSinceProfile") or 0) + stats["analyzed"]})
+                return stats
             stats["style"] = refresh_style(cms, llm, model, stats["analyzed"], rules)
         except Exception as exc:  # noqa: BLE001
             log.warning("Стиль редакции не обновлён: %s", exc)
