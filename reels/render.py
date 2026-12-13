@@ -286,8 +286,14 @@ def render_video(reel: dict, audio: Path, out: Path, fps: int = FPS, music: Path
         else:
             cmd += ["-map", "0:v", "-map", "1:a", "-af", f"{voice},apad"]
         # длина ролика = длина картинки: голос выровнен до −14 LUFS, концовка не обрезается
-        cmd += ["-t", f"{dur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-                "-r", str(fps), "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-movflags", "+faststart", str(out)]
+        # Строго по рекомендациям Instagram Reels: H.264 High, закрытый GOP 2 с, BT.709, VBR ≤ 8 Мбит/с,
+        # AAC стерео 48 кГц, moov в начале файла
+        cmd += ["-t", f"{dur:.3f}", "-vf", "scale=out_color_matrix=bt709:out_range=tv",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-profile:v", "high", "-level:v", "4.1",
+                "-pix_fmt", "yuv420p", "-r", str(fps), "-g", str(fps * 2), "-keyint_min", str(fps * 2),
+                "-sc_threshold", "0", "-maxrate", "8M", "-bufsize", "16M",
+                "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+                "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart", str(out)]
         subprocess.run(cmd, check=True)
         return out
     finally:
