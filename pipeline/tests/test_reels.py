@@ -370,3 +370,19 @@ def test_instagram_reel_failure_does_not_post_carousel():
     with pytest.raises(InstagramError):
         _ig_reel(cfg, {"accessToken": "t", "igUserId": "1"}, {"slug": "abc", "title": "T"}, "https://x/v.mp4", ig)
     assert all(p.get("media_type") not in ("VIDEO", "CAROUSEL") for _, p in ig.calls)
+
+
+def test_instagram_refusal_sends_reel_to_all_review_chats(db):
+    from qtnews.reels import IG_MANUAL_NOTE
+    from qtnews.social import InstagramError
+
+    class IG(FakeIG):
+        def publish(self, ig_id, token, container, tries=3):
+            raise InstagramError("Generic internal error [code=-1, error_subcode=2207085]")
+
+    cms, tg = FakeCMS(settings(reviewChatId="111, 222, 333"), [art(1)]), FakeTG()
+    r = publish_reel(Config(), db, cms, {"article_id": 1, "video_url": "https://x/r.mp4"}, IG(), tg, now=NOW)
+    assert "instagram" not in r
+    videos = [p for m, p in tg.calls if m == "sendVideo" and p["chat_id"] in ("111", "222", "333")]
+    assert {p["chat_id"] for p in videos} == {"111", "222", "333"}
+    assert all(p["caption"].startswith(IG_MANUAL_NOTE) for p in videos)

@@ -729,17 +729,16 @@ def _ig_reel(cfg: Config, s: dict, article: dict, video_url: str, client: Instag
         raise  # каруселью не дублируем — редактор выложит рилс вручную (уведомление шлёт publish_reel)
 
 
-def _ask_manual_instagram(cms: CMSClient, s: dict, article: dict) -> None:
-    """Instagram не принял рилс через API — просим главного редактора (первый чат проверки) выложить вручную."""
-    chat = (str(s.get("reviewChatId") or "").replace(";", ",").split(",") or [""])[0].strip()
-    token = (cms.telegram_settings().get("botToken") or "").strip()
-    if not chat or not token:
-        return
+IG_MANUAL_NOTE = ("⚠️ Instagram сайт арқылы қабылдамады — осы рилсті Instagram-ға қолмен жариялаңыз 🙏\n"
+                  "(Instagram не принял рилс через сайт — опубликуйте вручную, подпись ниже)")
+
+
+def _ask_manual_instagram(cfg: Config, cms: CMSClient, s: dict, article: dict, video_url: str,
+                          client: TelegramClient | None = None) -> None:
+    """Instagram не принял рилс через API — шлём видео и готовую подпись всем чатам проверки с просьбой выложить."""
     try:
-        TelegramClient(token, "TechTalqBot/1.0", timeout=30)._call(
-            "sendMessage", chat_id=chat,
-            text=(f"⚠️ Instagram не принял рилс через API (сбой Meta 2207085): «{article.get('title', '')}».\n"
-                  "Выложите его вручную — видео и подпись выше в этом чате."))
+        _review_reel(cfg, {**s, "_igFailed": True, "_botToken": cms.telegram_settings().get("botToken"),
+                           "_hashtags": cms.instagram_settings().get("hashtags")}, article, video_url, "", client)
     except Exception as exc:  # noqa: BLE001
         log.warning("Не удалось попросить выложить рилс вручную: %s", exc)
 
@@ -796,8 +795,9 @@ def _review_reel(cfg: Config, s: dict, article: dict, video_url: str, teaser: st
     sent, errors = [], []
     for chat in chats:  # несколько получателей: ID через запятую
         try:
+            head = (IG_MANUAL_NOTE if s.get("_igFailed") else "🎬 Рилс для Instagram")
             msg = client.send_video_file(chat, video_url, supports_streaming=True, width=1080, height=1920,
-                                         caption=f"🎬 Рилс для Instagram\n{(article.get('title') or '')[:900]}")
+                                         caption=f"{head}\n{(article.get('title') or '')[:800]}")
             if not s.get("_skipCaption"):
                 client._call("sendMessage", chat_id=chat, text=review_caption(article, cfg.site_url, teaser, s.get("_hashtags") or ""),
                              disable_web_page_preview=True)
@@ -873,11 +873,12 @@ def publish_reel(cfg: Config, db: Database, cms: CMSClient, payload: dict, ig: I
     result: dict[str, Any] = {"article": aid, "video": video_url}
     errors: list[str] = []
     ig_url = str(payload.get("ig_video_url") or video_url)  # копия на GitHub для Instagram (диагностика 2207085)
+    ig_failed = {"v": False}  # Instagram не принял — чаты проверки получат рилс с просьбой выложить вручную
     targets = [("instagram", _ig_slot_open(cfg, db, s), lambda: _ig_reel(cfg, cms.instagram_settings(), article, ig_url, ig)),
                ("telegram", s.get("publishTelegram", True), lambda: _tg_reel(cfg, cms.telegram_settings(), article, video_url, tg)),
                ("tiktok", s.get("publishTikTok", False), lambda: _tt_reel(cfg, cms.tiktok_settings(), article, video_url)),
                ("review", bool((s.get("reviewChatId") or "").strip()),
-                lambda: _review_reel(cfg, {**s, "_botToken": cms.telegram_settings().get("botToken"),
+                lambda: _review_reel(cfg, {**s, "_igFailed": ig_failed["v"], "_botToken": cms.telegram_settings().get("botToken"),
                                            "_hashtags": cms.instagram_settings().get("hashtags"),
                                            "_skipCaption": bool(payload.get("skip_caption"))},
                                      article, video_url, str(payload.get("teaser") or ""), tg))]
@@ -904,7 +905,11 @@ def publish_reel(cfg: Config, db: Database, cms: CMSClient, payload: dict, ig: I
             db.social_save(aid, net, "failed", error=msg)
             errors.append(f"{name}: {msg}")
             if name == "instagram":
-                _ask_manual_instagram(cms, s, article)
+                ig_failed["v"] = True
+                review_runs = any(n == "review" and on for n, on, _ in targets) and not (
+                    (db.social_get(aid, "reel_review") or {}).get("status") == "posted")
+                if not review_runs:
+                    _ask_manual_instagram(cfg, cms, s, article, video_url, tg)
     update: dict[str, Any] = {"lastReelAt": now.isoformat(), "lastVideoUrl": video_url}
     update["lastError"] = f"{now:%d.%m %H:%M} UTC: " + "; ".join(errors) if errors else ""
     cms.update_reels_settings(update)
