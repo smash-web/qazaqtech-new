@@ -709,7 +709,10 @@ def _ig_reel(cfg: Config, s: dict, article: dict, video_url: str, client: Instag
     """Рилс в Instagram. С 30.11 Meta отклоняет публикацию рилсов этого аккаунта через API общей ошибкой
     2207085 (видео обработано, формат и хостинг ни при чём; вручную рилсы проходят, фото/карусели через API — тоже).
     При отказе ничего не публикуем — publish_reel просит редактора выложить рилс вручную."""
-    token, ig_id = s.get("accessToken") or "", s.get("igUserId") or ""
+    # отдельный вход администратора через Facebook (токен пользователя) — им Meta может принять рилс,
+    # который не принимает от системного пользователя; иначе общий токен
+    token = (s.get("reelsAccessToken") or s.get("accessToken") or "").strip()
+    ig_id = s.get("igUserId") or ""
     if not token or not ig_id:
         raise InstagramError("Instagram не подключён")
     client = client or InstagramClient(cfg.user_agent, timeout=60)

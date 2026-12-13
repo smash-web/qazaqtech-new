@@ -17,8 +17,9 @@ export async function GET(req: Request) {
   const payload = await getCMS()
   // Кто начал подключение — берём из подписанного state (его выдаёт только /instagram/connect разработчику).
   // На сессию не полагаемся: после диалога Meta браузер может вернуться без cookie админки.
-  const uid = readState(q.get('state'))
-  if (!uid) return fail('Ссылка подключения устарела (действует 15 минут) — нажмите «Подключить Instagram» ещё раз.')
+  const raw = readState(q.get('state'))
+  if (!raw) return fail('Ссылка подключения устарела (действует 15 минут) — нажмите «Подключить Instagram» ещё раз.')
+  const [uid, mode] = raw.split('~')
   const starter = await payload.findByID({ collection: 'users', id: uid, overrideAccess: true, depth: 0 }).catch(() => null)
   if (!starter || !hasRole(starter as never, 'developer')) {
     return fail('Подключать Instagram может только разработчик.')
@@ -32,6 +33,29 @@ export async function GET(req: Request) {
     const tok = await graph('oauth/access_token', { client_id: appId, client_secret: secret, redirect_uri: igRedirectUri(), code })
     const token = String(tok.access_token || '')
     if (!token) throw new Error('Meta не выдала токен')
+
+    if (mode === 'reels') {
+      // Токен пользователя → долгосрочный (~60 дней); проверяем, что им виден наш аккаунт Instagram
+      const long = await graph('oauth/access_token', {
+        grant_type: 'fb_exchange_token', client_id: appId, client_secret: secret, fb_exchange_token: token,
+      }).catch(() => ({ access_token: token, expires_in: 0 }) as Record<string, unknown>)
+      const reelsToken = String(long.access_token || token)
+      const sec = Number(long.expires_in || 0)
+      const settings = (await payload.findGlobal({ slug: IG_SETTINGS, overrideAccess: true })) as { igUserId?: string }
+      if (!settings.igUserId) throw new Error('Сначала подключите Instagram основной кнопкой.')
+      const who = await graph(settings.igUserId, { fields: 'username', access_token: reelsToken })
+      const me = await graph('me', { fields: 'name', access_token: reelsToken }).catch(() => ({}) as Record<string, unknown>)
+      await payload.updateGlobal({
+        slug: IG_SETTINGS,
+        overrideAccess: true,
+        data: {
+          reelsAccessToken: reelsToken,
+          reelsTokenExpiresAt: sec > 0 ? new Date(Date.now() + sec * 1000).toISOString() : null,
+          reelsConnectedBy: `${String(me.name || '')} → @${String(who.username || '')}`,
+        },
+      } as never)
+      return NextResponse.redirect(`${BACK}?ig=reels`)
+    }
 
     // Срок жизни: у токена системного пользователя expires_at = 0 (бессрочный)
     let expiresAt: string | null = null

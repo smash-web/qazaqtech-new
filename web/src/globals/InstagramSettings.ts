@@ -60,5 +60,10 @@ export const InstagramSettings: GlobalConfig = {
     { name: 'tokenExpiresAt', type: 'date', admin: { hidden: true } },
     { name: 'lastPostAt', type: 'date', admin: { hidden: true } },
     { name: 'lastError', type: 'text', admin: { hidden: true } },
+    // Отдельный доступ для рилсов: вход администратора через Facebook (токен пользователя, не системного) —
+    // Meta отклоняет публикацию рилсов токеном системного пользователя (ошибка 2207085)
+    { name: 'reelsAccessToken', type: 'text', admin: { hidden: true } },
+    { name: 'reelsTokenExpiresAt', type: 'date', admin: { hidden: true } },
+    { name: 'reelsConnectedBy', type: 'text', admin: { hidden: true } },
   ],
 }
