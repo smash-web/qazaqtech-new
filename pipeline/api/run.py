@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from qtnews.config import load  # noqa: E402
-from qtnews.main import backfill_covers, build_with_cfg, collect, make_images, process, relink_media  # noqa: E402
+from qtnews.main import article_from_material, backfill_covers, build_with_cfg, collect, make_images, process, relink_media  # noqa: E402
 from qtnews.social import post_to_instagram  # noqa: E402
 from qtnews.tiktok import post_to_tiktok  # noqa: E402
 from qtnews.telegram import post_to_telegram  # noqa: E402
@@ -108,6 +108,10 @@ class handler(BaseHTTPRequestHandler):  # noqa: N801 — имя требует V
                     llm.budget.deadline = deadline
                 result["covers"] = backfill_covers(cfg, cms, llm, make_images(cfg), cms.used_image_pages(),
                                                    limit=8, deadline=deadline)
+            if step == "article_from_material":
+                if getattr(llm, "budget", None) is not None:
+                    llm.budget.deadline = deadline
+                result.update(article_from_material(cfg, cms, llm, payload, make_images(cfg)))
             if step == "media_relink":
                 result["relink"] = relink_media(cfg, cms, limit=int(payload.get("limit") or 120), deadline=deadline)
             if step == "social":

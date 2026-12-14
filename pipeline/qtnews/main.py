@@ -496,3 +496,48 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+# --- статья по материалу редактора --------------------------------------------------------------
+def article_from_material(cfg: Config, cms: CMSClient, llm: LLM | None, payload: dict,
+                          images: ImageFinder | None = None) -> dict:
+    """Статья по сюжету, которого нет в лентах (например, официальная новость Ақорды).
+
+    payload: sources=[{name, url, title, text}], image_queries=[...] (нейтральные запросы для обложки),
+    category (slug, необязательно). Статья создаётся на модерации (status=review) — выпускает редактор.
+    """
+    if llm is None:
+        return {"error": "нет ИИ-провайдера"}
+    from .writer import SourceMaterial
+    mats = [SourceMaterial(str(s.get("name") or ""), str(s.get("url") or ""), str(s.get("title") or ""),
+                           str(s.get("text") or "")[:600], str(s.get("text") or ""))
+            for s in payload.get("sources") or [] if s.get("text")]
+    if not mats:
+        return {"error": "sources[].text required"}
+    settings = cms.settings()
+    categories = cms.categories()
+    style_guide = "\n\n".join(x for x in (settings.style_guide, learned_guide(cms)) if x)
+    draft = write_article(llm, cfg.writer_model, mats, glossary=cms.glossary(), categories=categories,
+                          style_guide=style_guide, suggested_category=payload.get("category"),
+                          qa_model=cfg.qa_model or None)
+    slug = slugify(draft.title)
+    if cms.slug_exists(slug):
+        slug = f"{slug}-{int(time.time()) % 100000}"
+    cover_id = None
+    queries = [str(q) for q in payload.get("image_queries") or []] or draft.image_queries
+    if images is not None and queries:
+        cover_id = find_cover(cms, images, queries, draft.image_alt or draft.title,
+                              payload.get("category") or draft.category, slug, cms.used_image_pages(),
+                              title_hint=draft.title)
+    cat_ids = {c["slug"]: c["id"] for c in categories}
+    doc = cms.create_article({
+        "title": draft.title, "slug": slug, "excerpt": draft.excerpt,
+        "content": markdown_to_lexical(draft.body_markdown),
+        "category": cat_ids.get(payload.get("category") or draft.category or ""),
+        "coverImage": cover_id, "tags": [{"tag": t} for t in draft.tags], "sources": draft.sources,
+        "status": "review", "publishedAt": None, "aiGenerated": True, "needsTranslation": False,
+        "qaNotes": "\n".join(["Статья по материалу редактора — проверьте и опубликуйте."] + draft.qa_issues),
+        "meta": {"title": draft.seo_title, "description": draft.seo_description},
+    })
+    log.info("Статья по материалу редактора: %s (%s)", draft.title, doc.get("id"))
+    return {"article_id": doc.get("id"), "title": draft.title, "slug": slug, "cover": cover_id}
